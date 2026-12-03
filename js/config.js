@@ -23,6 +23,8 @@ export const APP = {
   // Tip: één data-repo voor al je apps, met per app een eigen map.
   defaultDataPath: 'films-series-backlog/vault.json',
   defaultBranch: 'main',
+  defaultOwner: 'Gertjun',
+  defaultRepo: 'SyncData',
 
   // Standaardtijd voor automatisch vergrendelen (minuten inactiviteit of op de
   // achtergrond). 0 = uit. Per apparaat aan te passen in Instellingen > Beveiliging.

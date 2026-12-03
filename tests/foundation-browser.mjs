@@ -10,7 +10,7 @@ const server=createServer(async(req,res)=>{
   const path=url.pathname.slice('/films/'.length)||'index.html';
   const type=mime[extname(path)];
   if(!type || !/^[a-zA-Z0-9._/-]+$/.test(path) || path.split('/').includes('..')) return res.writeHead(404).end();
-  try {res.writeHead(200,{'Content-Type':type});res.end(await readFile(path));}catch{res.end();}
+  try {const bytes=await readFile(path);res.writeHead(200,{'Content-Type':type}).end(bytes);}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
@@ -25,22 +25,25 @@ try {
   await page.goto(origin+'/films/');
   await page.locator('#screen-setup').waitFor();
   const password='Synthetic-films-password-42';
+  const setupStart=performance.now();
   const setup=page.locator('#form-setup-new');
   await setup.locator('[name=password]').fill(password);
   await setup.locator('[name=confirm]').fill(password);
   await setup.locator('[type=submit]').click();
   await page.locator('#screen-app').waitFor();
   await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();
+  console.log('Synthetische lege kluis setup + render (ms):',Math.round(performance.now()-setupStart));
   for(const [id,title] of [['library','Nog geen titels'],['history','Nog geen kijkgeschiedenis'],['analysis','Nog geen analysegegevens']]){
     await page.locator('.app-nav-btn[data-screen='+id+']').click();
     await page.getByText(title,{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   }
+  await page.locator('.app-nav-btn[data-screen=settings]').click();
+  await page.locator('#dlg-settings').waitFor();
   await page.locator('.app-nav-btn[data-screen=overview]').click();
   await page.getByRole('combobox',{name:'Thema'}).selectOption('black');
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.evaluate(async()=>{ const v=await import('./js/core/vault.js'); if(v.getData().appId!=='films-series-backlog') throw Error('app identity'); try{await v.setData({schema:1,items:[]});}catch{return;}throw Error('foreign payload accepted');});
-  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
   assert.ok(names.includes('shell:/films/:0.1.0'));
@@ -48,9 +51,11 @@ try {
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);
   await page.reload();
+  const unlockStart=performance.now();
   await page.locator('#form-unlock [name=password]').fill(password);
   await page.locator('#form-unlock [type=submit]').click();
   await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();
+  console.log('Synthetische lege kluis offline unlock + render (ms):',Math.round(performance.now()-unlockStart));
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.setViewportSize({width:1280,height:800});
   await page.locator('.app-nav-btn[data-screen=library]').click();

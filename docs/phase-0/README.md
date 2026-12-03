@@ -12,4 +12,4 @@ Ontwerpvoorstel uit de chat van 3 december 2026, door opdrachtgever inhoudelijk 
 - [Voortgang](PROGRESS.md)
 - [Visueel ontwerp en voorbeelden](visuals/README.md)
 
-Fase 1 vervangt de demo-documentatie door de normale README, DECISIONS, ROADMAP, AGENTS, CLAUDE en CHANGELOG met verwijzingen naar deze gezaghebbende ontwerpdocumenten. Geen dubbele actieve besluitenregisters. Andere applicaties vallen buiten scope.
+Fase 1 heeft de demo-documentatie vervangen door README, DECISIONS, ROADMAP, AGENTS, CLAUDE en CHANGELOG met verwijzingen naar deze gezaghebbende ontwerpdocumenten. Geen dubbele actieve besluitenregisters. Andere applicaties vallen buiten scope.
