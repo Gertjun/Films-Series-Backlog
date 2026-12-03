@@ -1,0 +1,23 @@
+# Fase 2 – gegevensmodel en historie: contractpoort
+Fase 1 formeel geaccepteerd door opdrachtgever op b22760b9f2449b79f36c497b7e0c1d3682483c81, inclusief [CI 47223897540](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47223897540), 15/15 Node, Chromium offline, beperkingen. Geen merge/publicatie. Core-pin v1.6.0 blijft ongewijzigd.
+
+## Vroege risicoanalyse WP2.4/WP2.6
+Inspectie van de officiële vendored js/core/vault-factory.js, js/core/sync-factory.js, js/core/deletions.js en shell.js bevestigt een contractgat voor onveranderlijke historie. restoreBackup gebruikt reconcileBackup(backup, current), met alleen verwijderadministratie uit current. planValidatedSync gebruikt bij force reconcileBackup(prepared, raw), bij clean download reconcileBackup(migrated, prepared), bij dirty merge reconcileData met app.merge. De opt-in validator krijgt uitsluitend een geïsoleerde payload, niet de vorige of andere snapshot. Een geldige oudere eventprefix is op zichzelf niet ongeldig. shell-migratie na restore komt te laat om verdwenen historie te vergelijken. App.merge wordt alleen op dirty merge gegarandeerd aangeroepen. Bron: [Core v1.6.0 vault](https://github.com/Gertjun/PWA-Core/blob/3cddf39ff1e145e9b6134449ab55f199d6a1c259/js/core/vault-factory.js).
+
+Vier synthetische karakterisatieproeven in tests/history-core-characterization.test.js reproduceren lokale restore, forceplan, clean downloadplan en dirty merge als controle. Een groene karakterisatie bewijst juist de beschreven beperking, niet veilige historie. Geen werkelijke SyncData of productiegegevens. CI-bewijs nog vereist. Force/clean worden op pure planningsroute getoetst, geen PUT. Definitieve negatieve acceptatietests na contractbesluit.
+
+## Voorgestelde centrale oplossing (besluit vereist)
+Centrale opt-in, synchrone deterministische app-reconciliatie bij vervangende operaties met geïsoleerde huidige en inkomende snapshots en expliciete context (restore, force, download; relevante import/adopt/reload-routes afzonderlijk inventariseren). Behoud bestaande Core-deletion-ledger, schema-gates, revisiecontrole, crypto, persist, fail-closed validator en backward compatibility voor apps zonder hook. Geen nieuwe opslaglaag. Ontwerp de precieze API in PWA-Core; geen Core-wijziging vanuit deze app.
+- Normale download: geen verlies van reeds bekende immutable events; conflict/gat expliciet, geen stilzwijgende overwriting.
+- Restore: behoud historie waar geldig; herstel van actuele staat als expliciete nieuwe herstelbeslissing/checkpoint, niet als herschrijven van oude events. Bij onverenigbare historie herstel weigeren vóór wijziging of expliciete afzonderlijke recovery met bewezen dekking.
+- Force sync: geen remote-only events stilzwijgend verwijderen; behoud of blokkeer vóór PUT.
+- Fresh install zonder bekende oude snapshot kan externe rollback niet zelfstandig aantonen; geen garantie op wereldwijde volledigheid.
+- Privacyverwijdering afzonderlijk ontwerpen; append-only geen absolute bewaarplicht of tamper-proof auditclaim.
+
+Alternatieven: uitsluitend app.merge (onvoldoende, bypass); stateful validator (schendt deterministisch contract, unlock/restore niet betrouwbaar); aparte syncfile (afgewezen architectuur); uitschakelen herstel/sync (niet in lijn met functioneel ontwerp). Voorkeur centrale opt-in hook, afzonderlijke Core-PR en officiële release pas na toestemming. Bestaande apps behouden gedrag tenzij opt-in; referentie voor Games WP6.10 en Project Tracker.
+
+## Fase-2-contractuitwerking
+WP2.1/2.2: schema 1 domeinvorm, appId, stage; migratie alleen van lege expliciete foundation-vorm. Stabiele UUID's; titels, seizoenen, episodes, kijkrondes, kijkrecords, ratings, collecties/diensten, events/checkpoints/conflicten; Core-metadata apart. Geen gegevensmodelcode in deze karakterisatiebundel. Nieuw schema/validator moet beide toegestane migratievormen testen, oude foundation-client weigert domeinvorm. Geen generieke wijzigingen zonder centrale beslissing.
+WP2.3–2.5: één domeinmutator, causale eventidentiteit, deterministische union, conflict/gat en projecties; definitieve semantiek na herstelcontract. WP2.6: bewijs voor local restore/force/clean/dirty en oude client; opslagfouten en privacy. Geen fase-2-acceptatie zolang herstelpoort open is.
+
+Status: broninspectie en karakterisatiekandidaat gereed; geen WP2 formeel afgerond. Fase 0/1 geaccepteerd 16% totaal. Geen domeinfunctionaliteit, geen wijziging aan Core, andere repos, main of instellingen.

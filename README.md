@@ -1,4 +1,4 @@
 # Films & Series Backlog
-Persoonlijke versleutelde film- en seriebibliotheek. Nederlandse PWA, frameworkloos, officiële Core 1.6.0. Ontwikkelkandidaat 0.1.0 (fase 1); niet gepubliceerd. Nog geen film-, serie- of kijkregistratie. Geen productiekluis aanmaken vóór releaseacceptatie.
-[Ontwerp](docs/phase-0/README.md) · [Roadmap](ROADMAP.md) · [Besluiten](DECISIONS.md) · [Voortgang](docs/phase-0/PROGRESS.md) · [Fase 1](docs/phase-1.md)
+Persoonlijke versleutelde film- en seriebibliotheek. Nederlandse PWA, frameworkloos, officiële Core 1.6.0. Ontwikkelversie 0.1.0 (fase 1 geaccepteerd); niet gepubliceerd. Fase 2 gestart met contractonderzoek, nog geen film-, serie- of kijkregistratie. Geen productiekluis aanmaken vóór releaseacceptatie.
+[Ontwerp](docs/phase-0/README.md) · [Roadmap](ROADMAP.md) · [Besluiten](DECISIONS.md) · [Voortgang](docs/phase-0/PROGRESS.md) · [Fase 1](docs/phase-1.md) · [Fase 2](docs/phase-2.md)
 App-id/prefix films-series-backlog, SyncData-pad films-series-backlog/vault.json, scope relatief. Core lokaal vastgepind; geen Core-bestanden wijzigen. Zie AGENTS.md voor tests.
