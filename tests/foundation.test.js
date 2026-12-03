@@ -34,3 +34,11 @@ test('app identity, manifest and worker are aligned',async()=>{
   assert.ok(worker.includes('./js/data/foundation.js'));
   assert.ok(!worker.includes('./js/items.js'));
 });
+
+test('all app icons are valid PNG headers and dimensions',async()=>{
+  for(const [name,n] of [['favicon-32.png',32],['apple-touch-icon.png',180],['icon-192.png',192],['icon-512.png',512],['icon-maskable-512.png',512]]){
+    const data=await readFile(new URL('../icons/'+name,import.meta.url));
+    assert.deepEqual([...data.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+    assert.equal(data.readUInt32BE(16),n);assert.equal(data.readUInt32BE(20),n);
+  }
+});
