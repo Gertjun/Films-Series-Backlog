@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initialData, migrate, merge, validatePayload, getMutationTimestamp, SCHEMA, APP_ID } from '../js/data/foundation.js';
+import { APP } from '../js/config.js';
+import { readFile } from 'node:fs/promises';
+
+test('strict app identity and empty foundation',()=>{
+  const data=initialData();
+  assert.deepEqual(data,{appId:APP_ID,schema:SCHEMA,stage:'foundation'});
+  assert.equal(validatePayload(data),true);
+  for(const invalid of [{},{schema:1,items:[]},{schema:1,games:[]},{...data,appId:'project-tracker'},{...data,schema:2},{...data,stage:'domain'},{...data,mediaTitles:[]},{...data,__pwaSync:null}]) {
+    assert.equal(validatePayload(invalid),false);
+    assert.throws(()=>migrate(invalid));
+    assert.throws(()=>merge(data,invalid));
+  }
+  const metadata={version:1,devices:{},deletions:{}};
+  const source={...data,__pwaSync:metadata};
+  assert.deepEqual(migrate(source),source);
+  assert.notEqual(migrate(source).__pwaSync,metadata);
+  assert.deepEqual(merge(data,source),data);
+  assert.equal(getMutationTimestamp(data),null);
+});
+test('app identity, manifest and worker are aligned',async()=>{
+  assert.equal(APP.storagePrefix,APP_ID);
+  assert.equal(APP.defaultDataPath,APP_ID+'/vault.json');
+  assert.equal(APP.coreVersion,'1.6.0');
+  assert.equal(APP.validatePayload,validatePayload);
+  const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
+  const worker=await readFile(new URL('../sw.js',import.meta.url),'utf8');
+  assert.equal(manifest.name,APP.name);
+  assert.equal(manifest.scope,'./');
+  assert.equal(manifest.start_url,'./');
+  assert.ok(worker.includes("const VERSION = '"+APP.version+"'"));
+  assert.ok(worker.includes('./js/data/foundation.js'));
+  assert.ok(!worker.includes('./js/items.js'));
+});

@@ -1,5 +1,5 @@
 # Ontwerpbesluiten
-Inhoudelijk goedgekeurd via chat "Duidelijk, ga hiermee aan de slag." Technische uitwerking en bewijs blijven vereist; geen releasegoedkeuring.
+Formeel geaccepteerd door opdrachtgever op commit 21243207fd5e705a5079ea3c48375252f1e93e67, inclusief alle tien besluiten en vastgelegde beperkingen. Technische uitwerking en bewijs blijven vereist; geen releasegoedkeuring.
 | ID | Besluit |
 |---|---|
 | D01 | Officiële PWA-Core v1.6.0, frameworkloos; geen lokale forks |

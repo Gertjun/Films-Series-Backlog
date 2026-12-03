@@ -1,5 +1,5 @@
 # Fase 0 – Films & Series Backlog
-Ontwerpvoorstel uit de chat van 3 december 2026, door opdrachtgever inhoudelijk goedgekeurd met "Duidelijk, ga hiermee aan de slag." Exacte documentatiecommit nog ter eindcontrole. Geen merge- of releaseautorisatie. Deze map is het gezaghebbende fase-0-ontwerp; bestaande template-instructies blijven tot fase 1 ongewijzigd en beschrijven nog de demo.
+Ontwerpvoorstel uit de chat van 3 december 2026, door opdrachtgever inhoudelijk goedgekeurd met "Duidelijk, ga hiermee aan de slag." Formeel geaccepteerd op commit 21243207fd5e705a5079ea3c48375252f1e93e67. Geen merge- of releaseautorisatie. Deze map is het gezaghebbende fase-0-ontwerp; app-instructies staan vanaf fase 1 centraal in AGENTS.md.
 
 - [Inventarisatie en bronnen](BASELINE.md)
 - [Functioneel ontwerp](FUNCTIONAL-DESIGN.md)

@@ -1,14 +1,14 @@
-import { validatePayload } from './items.js';
+import { validatePayload } from './data/foundation.js';
 
 // =============================================================
-//  App-configuratie — PAS DIT AAN PER APP
+//  Films & Series Backlog — app-configuratie
 // =============================================================
 export const APP = {
-  name: 'Mijn App',
+  name: 'Films & Series Backlog',
 
   // Semver. Bij ELKE release ook VERSION in sw.js gelijk ophogen,
   // anders krijgen geïnstalleerde apps de update niet.
-  version: '1.6.1',
+  version: '0.1.0',
   syncDetails: true,
   validatePayload,
   coreVersion: '1.6.0',
@@ -17,11 +17,11 @@ export const APP = {
   // delen dezelfde origin en dus dezelfde localStorage. Zonder unieke
   // prefix overschrijven apps elkaars gegevens. Nooit meer wijzigen
   // nadat de app in gebruik is (anders is de lokale kluis "weg").
-  storagePrefix: 'mijn-app',
+  storagePrefix: 'films-series-backlog',
 
   // Standaardlocatie van het versleutelde kluisbestand in je PRIVATE data-repo.
   // Tip: één data-repo voor al je apps, met per app een eigen map.
-  defaultDataPath: 'workspaces/mijn-app/pwa-core-v1/vault.json',
+  defaultDataPath: 'films-series-backlog/vault.json',
   defaultBranch: 'main',
 
   // Standaardtijd voor automatisch vergrendelen (minuten inactiviteit of op de
