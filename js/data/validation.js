@@ -46,6 +46,7 @@ const specs={
 function eventPayload(kind,p){
  switch(kind){
  case 'titleAdded':case 'titleRemoved':case 'titleRestored':case 'watchCycleStarted':case 'watchCycleCompleted':return exact(p,[]);
+ case 'titleDetailsChanged':return exact(p,['fields'])&&unique(p.fields,k=>one(k,['title','notes','favorite']))&&p.fields.length>0&&p.fields.every((k,i)=>i===0||p.fields[i-1]<k);
  case 'statusChanged':return exact(p,['status'])&&one(p.status,TITLE_STATUSES);
  case 'priorityChanged':return exact(p,['priority'])&&int(p.priority,0,5);
  case 'ratingChanged':return exact(p,['score'])&&score(p.score);
@@ -85,7 +86,7 @@ export function validateDomain(data){
   if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):!title(e.aggregateId))return false;
   if(e.watchCycleId!==null&&!sameCycle(e.watchCycleId,e.aggregateId))return false;
   const k=e.kind,p=e.payload;
-  if(one(k,['titleAdded','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;
+  if(one(k,['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;
   if(one(k,['watchCycleStarted','watchCycleCompleted'])&&(e.entityId!==e.watchCycleId||e.watchCycleId===null))return false;
   if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
   if(k==='ratingChanged'){const r=I.ratings.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;}

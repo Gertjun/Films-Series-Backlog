@@ -1,0 +1,55 @@
+import {applyCommand} from './mutations.js';
+import {COLLECTIONS,isDay} from '../data/schema.js';
+import {validateVaultPayload} from '../data/vault-validation.js';
+export const STATUS_LABELS={backlog:'Backlog',inProgress:'Bezig',watched:'Bekeken',paused:'Gepauzeerd',stopped:'Gestopt'};
+export const normalizeTitle=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');
+export function matchingFilms(data,title,except=null){return data.mediaTitles.filter(t=>t.type==='movie'&&t.id!==except&&normalizeTitle(t.title)===normalizeTitle(title));}
+export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title'}={}){
+ const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
+ const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
+ const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||normalizeTitle(t.title).includes(needle))&&(!favorite||t.favorite)&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
+ const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl',{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);
+ return rows.sort((a,b)=>sort==='priority'?b.priority-a.priority||titleOrder(a,b):sort==='newest'?b.createdAt-a.createdAt||titleOrder(a,b):sort==='rating'?(ratings.get(b.id)??-1)-(ratings.get(a.id)??-1)||titleOrder(a,b):titleOrder(a,b));
+}
+export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
+ if(!validateVaultPayload(snapshot)||!action||typeof action.type!=='string')throw Error('Ongeldige filmactie.');
+ let data=snapshot,result;const run=c=>{result=applyCommand(data,c,{now});data=result.data;return result.entityId;};
+ const film=id=>{const t=data.mediaTitles?.find(x=>x.id===id&&x.type==='movie');if(!t)throw Error('Film niet gevonden.');return t;};
+ const checkDuplicate=(title,except=null)=>{if(!normalizeTitle(title))throw Error('Vul een titel in.');if(matchingFilms(data,title,except).length&&!action.allowDuplicate)throw Error('Deze filmtitel bestaat al (mogelijk verwijderd). Bevestig bewust een andere film met dezelfde titel.');};
+ let entityId;
+ switch(action.type){
+ case 'addMovie':{
+  const title=String(action.title??'').trim();checkDuplicate(title);
+  if(data.stage==='foundation'||COLLECTIONS.every(k=>data[k].length===0))run({type:'initializeHistory'});
+  entityId=run({type:'addTitle',mediaType:'movie',title});break;
+ }
+ case 'editMovie':{
+  const t=film(action.titleId),title=String(action.title??'').trim();
+  if(normalizeTitle(t.title)!==normalizeTitle(title))checkDuplicate(title,t.id);
+  entityId=run({type:'editTitle',titleId:t.id,title,notes:action.notes,favorite:action.favorite});break;
+ }
+ case 'setMovieStatus':film(action.titleId);entityId=run({type:'setStatus',titleId:action.titleId,status:action.status});break;
+ case 'setMoviePriority':film(action.titleId);entityId=run({type:'setPriority',titleId:action.titleId,priority:action.priority});break;
+ case 'setMovieRating':film(action.titleId);entityId=run({type:'setRating',titleId:action.titleId,score:action.score});break;
+ case 'removeMovie':case 'restoreMovie':film(action.titleId);entityId=run({type:action.type==='removeMovie'?'removeTitle':'restoreTitle',titleId:action.titleId});break;
+ case 'logMovieWatch':{
+  const t=film(action.titleId),day=action.day||null,minutes=action.durationMinutes??null;
+  if(day!==null&&!isDay(day))throw Error('Ongeldige kijkdatum.');
+  const zone=day===null?null:action.timeZone;
+  if(day!==null)new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();
+  const active=data.watchCycles.find(c=>c.titleId===t.id&&c.status==='active');
+  const cycleId=active?.id??run({type:'startCycle',titleId:t.id});
+  entityId=run({type:'recordWatch',cycleId,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});
+  run({type:'completeCycle',cycleId});run({type:'setStatus',titleId:t.id,status:'watched'});break;
+ }
+ case 'voidMovieWatch':{const r=data.watchRecords.find(r=>r.id===action.recordId);film(r?.titleId);entityId=run({type:'voidWatch',recordId:r.id});break;}
+ default:throw Error('Onbekende filmactie.');
+ }
+ if(!validateVaultPayload(data))throw Error('Historische integriteit kon niet worden bevestigd.');
+ return {data,entityId};
+}
+export async function executeFilmAction(ctx,action){
+ const input=structuredClone(action);let result;
+ await ctx.update(draft=>{if(ctx.getStorageStatus().pending)throw Error('Los eerst de openstaande opslagfout op.');result=applyFilmAction(draft,input);return result.data;});
+ return result.entityId;
+}

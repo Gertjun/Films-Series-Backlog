@@ -52,6 +52,13 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   const r=add('mediaTitles',{type:c.mediaType,title:c.title,status:'backlog',favorite:false,priority:0,notes:'',externalIds:c.externalIds??[],removedAt:null});
   entityId=r.id;emit('titleAdded',r.id,r.id,null,{},atNow);break;
  }
+ case 'editTitle':{
+  check(c,['type','titleId'],['title','notes','favorite']);const r=title(c.titleId);entityId=r.id;
+  const fields=['favorite','notes','title'].filter(k=>Object.hasOwn(c,k)&&c[k]!==r[k]);
+  if(!fields.length){changed=false;break;}for(const k of fields)r[k]=c[k];touch(r);
+  // Only field names are historical; never duplicate personal note text in events.
+  emit('titleDetailsChanged',r.id,r.id,null,{fields},atNow);break;
+ }
  case 'setStatus':case 'setPriority':{
   const field=c.type==='setStatus'?'status':'priority';check(c,['type','titleId',field]);
   const r=title(c.titleId);entityId=r.id;if(r[field]===c[field]){changed=false;break;}r[field]=c[field];touch(r);

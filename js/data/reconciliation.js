@@ -50,15 +50,29 @@ function mergeConflicts(a,b,events){
  }
  return sorted(map.values());
 }
+// Current-value metadata has causal change markers, not historical text.
+// Equal frontier with unequal values or incomparable edits fails closed.
+function mergeDetail(field,a,b,ctx){
+ if(equal(a[field],b[field]))return a[field];
+ const events=es=>es.filter(e=>e.entityId===a.id&&(e.kind==='titleAdded'||e.kind==='titleDetailsChanged'&&e.payload.fields.includes(field)));
+ const left=new Set(ctx.ca.maxima(events(ctx.a.events)).map(e=>e.id)),right=new Set(ctx.cb.maxima(events(ctx.b.events)).map(e=>e.id));
+ const heads=ctx.cu.maxima(events(ctx.out.events)).map(e=>e.id);
+ if(!left.size||!right.size||!heads.length)fail('missingDetailEvidence');
+ const l=heads.every(id=>left.has(id)),r=heads.every(id=>right.has(id));
+ if(l===r)fail('concurrentDetail');
+ return l?a[field]:b[field];
+}
 function mergeRecord(key,a,b,ctx){
  if(equal(a,b))return a;
  if(a.createdAt!==b.createdAt)fail('recordIdentity');
  const names={mediaTitles:['status','priority','removedAt'],watchCycles:['cycle'],ratings:['rating'],watchRecords:['watch']}[key];
  if(!names)fail('recordConflict');
- const mutable=new Set(['updatedAt',...names.flatMap(n=>fields[n])]);
+ const details=key==='mediaTitles'?['title','notes','favorite']:[];
+ const mutable=new Set(['updatedAt',...details,...names.flatMap(n=>fields[n])]);
  const stable=r=>Object.fromEntries(Object.entries(r).filter(([k])=>!mutable.has(k)));
  if(!equal(stable(a),stable(b)))fail('recordIdentity');
  const out={...a,updatedAt:Math.max(a.updatedAt,b.updatedAt)};
+ for(const field of details)out[field]=mergeDetail(field,a,b,ctx);
  for(const name of names){
   const av=valueOf(a,name),bv=valueOf(b,name);
   if(equal(av,bv)&&name!=='status')continue;

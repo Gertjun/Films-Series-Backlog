@@ -61,3 +61,6 @@ WP2.6c groen [CI 47296168025](https://github.com/Gertjun/Films-Series-Backlog/ac
 
 ## WP2.6e – integrale kandidaat
 WP2.6d groen [CI 47297596104](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47297596104), 116/116. Kandidaat 0.11.0: exacte oude browser 0.2.0 via git archive, gebruikersgestuurde SW-update, offline heropening, weigering nieuwe kluis door oude versie, twee echte vaultinstanties tegen gesimuleerde gedeelde remote, logisch verwijderen en lokaal reset. [Privacycontract D14](phase-2-privacy.md) voorgesteld, expliciete acceptatie vereist. Geen live SyncData of native passkeys; schaal/UX nog latere fase. CI open; geen faseacceptatie.
+
+## Formele acceptatie fase 2
+Opdrachtgever accepteerde D14 en fase 2 op d8712db94b685fab498fdc21009831499739f0f7, [CI 47308911838](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47308911838), 118/118, twee Chromiumproeven, inclusief beperkingen. 15/48 formeel, 32% gewogen. Fase 3 geautoriseerd; geen merge/publicatie.

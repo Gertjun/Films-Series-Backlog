@@ -56,7 +56,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.11.0'));
+  assert.ok(names.includes('shell:/films/:0.12.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);
@@ -69,7 +69,40 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.setViewportSize({width:1280,height:800});
   await page.locator('.app-nav-btn[data-screen=library]').click();
-  await page.getByText('Nog geen titels',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Bibliotheek',exact:true}).waitFor();
+  await page.locator('#film-add [name=title]').fill('Offline film');
+  await page.locator('#film-add [type=submit]').click();
+  await page.getByRole('button',{name:/Offline film/}).click();
+  await page.locator('#film-edit [name=title]').fill('Offline film gewijzigd');
+  await page.locator('#film-edit [name=notes]').fill('Synthetische notitie');
+  await page.locator('#film-edit [name=favorite]').check();
+  await page.locator('#film-edit [type=submit]').click();
+  await page.getByRole('heading',{name:'Offline film gewijzigd',exact:true}).waitFor();
+  await page.locator('#film-priority [name=priority]').selectOption('4');
+  await page.locator('#film-priority [type=submit]').click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.priority===4));
+  await page.locator('#film-rating [name=score]').selectOption('0');
+  await page.locator('#film-rating [type=submit]').click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().ratings.some(r=>r.score===0));
+  for(let i=1;i<=2;i++){
+   await page.locator('#film-watch [name=minutes]').fill('85');
+   await page.locator('#film-watch [type=submit]').click();
+   await page.waitForFunction(async count=>{const d=(await import('./js/core/vault.js')).getData();return d.watchRecords.filter(r=>r.titleId===d.mediaTitles.find(t=>t.title==='Offline film gewijzigd').id).length===count;},i);
+  }
+  await page.locator('#film-filters [name=favorite]').check();
+  await page.locator('#film-filters [name=query]').fill('offline');
+  assert.equal(await page.locator('#film-list .film-row').count(),1);
+  await page.getByRole('button',{name:'Film verwijderen',exact:true}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt!==null));
+  await page.locator('#film-filters [name=removed]').check();
+  await page.getByRole('button',{name:/Offline film gewijzigd/}).click();
+  await page.getByRole('button',{name:'Film herstellen',exact:true}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt===null));
+  await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+  await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
+  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id).score};});
+  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0});
+  console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);
   console.log('PASS: foundation setup, identity, navigation, theme, lock and offline reopen');
 } finally {await browser?.close();await new Promise(r=>server.close(r));}

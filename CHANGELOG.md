@@ -1,4 +1,7 @@
 # Changelog
+## 0.12.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Fase 2 en D14 formeel geaccepteerd; eerste offline filmbibliotheek met CRUD, favoriet, status, prioriteit, rating, kijkrondes, zoek/filter/sortering, logische verwijdering/herstel en causale detailwijzigingen zonder vrije tekst in events.
+
 ## 0.11.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Integrale upgradeproef vanaf echte v0.2.0, gesimuleerde twee-clientsynchronisatie met restore en logische verwijdering, lokale reset-isolatie en expliciet privacycontract.
 

@@ -7,7 +7,7 @@ import {closure,frontier} from './coverage.js';
 const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
 const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
 const watchValue=e=>({...pick(e,['effectiveAt','datePrecision','timeZone']),...pick(e.payload,['durationMinutes','durationSource','serviceId'])});
-const titleKinds=['titleAdded','titleRemoved','titleRestored','statusChanged','priorityChanged','conflictResolved'];
+const titleKinds=['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','conflictResolved'];
 const watchKinds=['watchRecorded','watchCorrected','watchVoided'];
 const cycleKinds=['watchCycleStarted','watchCycleCompleted'];
 const group=(xs,key)=>{const m=new Map();for(const x of xs){const k=key(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x);}return m;};
@@ -54,6 +54,8 @@ export function auditHistory(data){
  for(const t of data.mediaTitles){
   const events=byAggregate.get(t.id)??[],p=titleProjection(events,ci,conflicts);
   const open=data.historyConflicts.filter(c=>c.aggregateId===t.id&&c.kind==='status'&&c.state==='open');
+  const changed=new Set(events.filter(e=>e.kind==='titleDetailsChanged').flatMap(e=>e.payload.fields));
+  if((t.favorite&&!changed.has('favorite'))||(t.notes!==''&&!changed.has('notes')))bad('detailEvidence',t.id);
   const explicit=p.status===null&&open.some(c=>equal([...c.eventIds].sort(compareId),p.statusHeads))&&p.statuses?.includes(t.status);
   if(!p.valid||(!explicit&&p.status!==t.status)||p.priority!==t.priority||p.removedAt!==t.removedAt||(p.status!==null&&open.length))bad('titleProjection',t.id);
  }
