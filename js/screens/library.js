@@ -209,8 +209,8 @@ function renderSeriesDetail(t,ctx,close){
  const epLabel=e=>e?(e.special?'Special ':'S'+e.seasonNumber+' · ')+(e.special?'':'A')+e.number+(e.label?' · '+e.label:''):'Onbekende aflevering';
  const parts=[button('Detail sluiten',close,'btn btn-ghost'),h('h2',{},t.title),h('p',{class:'hint'},'Kijkronde '+(p.cycleNumber??'nog niet gestart')),
   h('p',{id:'series-progress',role:'status'},p.conflict?'Voortgang onzeker – historisch conflict':p.watchedKnown+' van '+p.knownAired+' bekende verschenen reguliere afleveringen bekeken'),
-  h('p',{class:'hint'},'Catalogusvolledigheid onbekend · '+p.unknownRelease+' onbekende verschijningsdatum · '+p.future+' toekomstig · '+p.specials+' specials'),
-  h('p',{id:'series-next'},p.conflict?'Volgende aflevering onzeker':next?'Volgende bekende aflevering: '+epLabel(next):'Geen bekende verschenen reguliere aflevering meer open. Volledigheid onbekend.')];
+  h('p',{class:'hint'},(p.catalogComplete?'Catalogus bevestigd op '+p.confirmedDay:'Catalogusvolledigheid onbekend')+' · '+p.unknownRelease+' onbekende verschijningsdatum · '+p.future+' toekomstig · '+p.specials+' specials'),
+  h('p',{id:'series-next'},p.conflict?'Volgende aflevering onzeker':next?'Volgende bekende aflevering: '+epLabel(next):p.catalogComplete?(p.upToDate?'Alle verschenen reguliere afleveringen bekeken.':'Geen bekende verschenen reguliere aflevering.'):'Geen bekende verschenen reguliere aflevering meer open. Volledigheid onbekend.')];
  if(conflicts.length){
   parts.push(h('p',{role:'alert',class:'form-error'},'Los het historische conflict op voordat je nieuwe kijkmomenten registreert.'));
   for(const c of conflicts.filter(c=>c.kind==='status'))for(const id of c.eventIds){
@@ -232,7 +232,13 @@ function renderSeriesDetail(t,ctx,close){
   form('series-status',[field('Seriestatus',select('status',options,t.status))],'Seriestatus opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesStatus',titleId:t.id,status:v.status}),ctx),
   form('series-priority',[field('Prioriteit',select('priority',priorityOptions,t.priority))],'Prioriteit opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesPriority',titleId:t.id,priority:Number(v.priority)}),ctx),
   form('series-rating',[field('Beoordeling serie',select('score',ratingOptions,d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null)?.score??''))],'Seriebeoordeling opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesRating',titleId:t.id,score:v.score===''?null:Number(v.score)}),ctx),
-  !active?button('Kijkronde starten',()=>seriesAction(ctx,{type:'startSeriesCycle',titleId:t.id})):null,
+  form('series-lifecycle',[field('Serielevenscyclus',select('state',[['unknown','Onbekend'],['ongoing','Doorlopend'],['ended','Beëindigd']],p.lifecycle))],'Levenscyclus opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesLifecycle',titleId:t.id,state:v.state}),ctx),
+  p.conflict&&!conflicts.length?h('p',{role:'alert'},'Tegenstrijdige catalogus- of levenscyclusverklaringen. Bevestig de actuele gegevens opnieuw.'):null,
+  button('Catalogus bevestigen',()=>{if(ctx.confirm('Bevestig dat alle tot vandaag verschenen reguliere afleveringen bekend zijn.'))return seriesAction(ctx,{type:'confirmSeriesCatalog',titleId:t.id,timeZone:zone(),confirm:true});}),
+  h('p',{id:'series-completion-state',class:'hint'},p.conflict?'Afronding onzeker':active?(p.upToDate?(p.lifecycle==='ongoing'?'Bijgewerkt – ronde blijft actief':p.lifecycle==='ended'&&!p.future?'Gereed om bewust te voltooien':'Alle verschenen afleveringen bekeken'):'Kijkronde actief'):cycle?'Kijkronde '+cycle.number+' afgesloten'+(p.upToDate?'':' – actuele volledigheid of voortgang onzeker'):'Nog geen kijkronde'),
+  active&&p.upToDate&&p.lifecycle==='ended'&&!p.future?button('Kijkronde voltooien',()=>{if(ctx.confirm('Deze kijkronde bewust voltooien?'))return seriesAction(ctx,{type:'completeSeriesCycle',titleId:t.id,cycleId:active.id,timeZone:zone(),confirm:true});}):null,
+  !active&&cycle?.status==='completed'?button('Kijkronde heropenen',()=>{if(ctx.confirm('De bestaande kijkronde hervatten? Eerdere afsluiting blijft bewaard.'))return seriesAction(ctx,{type:'reopenSeriesCycle',titleId:t.id,cycleId:cycle.id,confirm:true});}):null,
+  !active?button(cycle?'Nieuwe kijkronde starten':'Kijkronde starten',()=>{if(!cycle||ctx.confirm('Bewust opnieuw kijken in een nieuwe ronde?'))return seriesAction(ctx,{type:'startSeriesCycle',titleId:t.id});}):null,
   form('series-season-add',[field('Seizoensnummer',h('input',{name:'number',type:'number',min:0,max:100000,step:1,required:true})),textField('Seizoensnaam (optioneel)','label',''),h('label',{class:'check'},h('input',{type:'checkbox',name:'special'}),'Specials')],'Seizoen toevoegen',v=>executeSeriesAction(ctx,{type:'addSeriesSeason',titleId:t.id,number:Number(v.number),label:v.label,special:!!v.special}),ctx));
  }
  for(const s of seasons){

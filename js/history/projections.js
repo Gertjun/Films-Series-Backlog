@@ -3,13 +3,13 @@ import {validatePayload} from '../data/validation.js';
 import {TITLE_STATUSES,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
+import {cycleKinds,cycleProjection,catalogAt,catalogFacts,completionEvidence,dayInZone} from './series-evidence.js';
 import {closure,frontier} from './coverage.js';
 const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
 const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
 const watchValue=e=>({...pick(e,['effectiveAt','datePrecision','timeZone']),...pick(e.payload,['durationMinutes','durationSource','serviceId'])});
 const titleKinds=['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','conflictResolved'];
 const watchKinds=['watchRecorded','watchCorrected','watchVoided'];
-const cycleKinds=['watchCycleStarted','watchCycleCompleted'];
 const group=(xs,key)=>{const m=new Map();for(const x of xs){const k=key(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x);}return m;};
 const statusValue=(e,ci)=>{if(e.kind==='conflictResolved')e=ci.index.get(e.payload.chosenEventId);return e?.kind==='titleAdded'?'backlog':e?.kind==='statusChanged'?e.payload.status:null;};
 const removedValue=e=>e.kind==='titleRemoved'?e.createdAt:null;
@@ -36,16 +36,17 @@ function watchProjection(events,ci){
  if(!observation||!['watchRecorded','watchCorrected'].includes(observation.kind))return null;
  return {...watchValue(observation),voided:e.kind==='watchVoided'};
 }
-function cycleProjection(events,ci){
- const start=events.filter(e=>e.kind==='watchCycleStarted'),end=events.filter(e=>e.kind==='watchCycleCompleted');
- if(start.length!==1||end.length>1||end.some(e=>!ci.precedes(start[0].id,e.id)))return null;
- return {status:end.length?'completed':'active',startedAt:start[0].effectiveAt,completedAt:end.length?end[0].effectiveAt:null};
-}
 export function auditHistory(data){
  if(!validatePayload(data)||data.stage!=='domain')return {valid:false,issues:[{code:'schema',id:null}]};
  const issues=[],bad=(code,id)=>issues.push({code,id}),ci=causalIndex(data.events),byAggregate=group(data.events,e=>e.aggregateId),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
  for(const e of data.events){
   if(e.parentEventIds.some(id=>ci.index.get(id)?.aggregateId!==e.aggregateId))bad('crossAggregateParent',e.id);
+  if(e.kind==='seriesCatalogConfirmed'){
+   const cat=catalogAt(data.events,e.aggregateId,ci,e.id);
+   if(!cat||!equal(cat.frontier,e.payload.catalogEventIds)||e.payload.day!==dayInZone(e.createdAt,e.payload.timeZone))bad('catalogConfirmationEvidence',e.id);
+   else {const facts=catalogFacts(cat,e.payload.day);if(facts.unknown||!equal(facts.episodeIds,e.payload.episodeIds))bad('catalogConfirmationEvidence',e.id);}
+  }
+  if(e.kind==='seriesCycleCompleted'&&(e.payload.day!==dayInZone(e.createdAt,e.payload.timeZone)||!completionEvidence(data,e,ci)))bad('seriesCompletionEvidence',e.id);
   if(e.kind==='conflictResolved'){
    const c=conflicts.get(e.payload.conflictId);
    if(!c||!c.eventIds.every(id=>ci.precedes(id,e.id)))bad('resolutionCausality',e.id);
@@ -100,7 +101,8 @@ export function auditHistory(data){
   const started=cycleEvents.find(e=>e.kind==='watchCycleStarted');
   const episodeOrigin=(byEntity.get(r.episodeId)??[]).find(e=>e.kind==='episodeAdded');
   if(episodeOrigin&&(!recorded||!ci.precedes(episodeOrigin.id,recorded.id)))bad('watchEpisodeCausality',r.id);
-  if(!recorded||!started||!ci.precedes(started.id,recorded.id)||cycleEvents.some(e=>e.kind==='watchCycleCompleted'&&ci.precedes(e.id,recorded.id)))bad('watchCycleEvidence',r.id);
+  const before=recorded?ci.maxima(cycleEvents.filter(e=>ci.precedes(e.id,recorded.id))):[];
+  if(!recorded||!started||!ci.precedes(started.id,recorded.id)||before.length!==1||!['watchCycleStarted','watchCycleReopened'].includes(before[0].kind))bad('watchCycleEvidence',r.id);
   const p=watchProjection((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)),ci);
   if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);
  }

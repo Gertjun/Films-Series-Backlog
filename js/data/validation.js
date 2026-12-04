@@ -50,6 +50,10 @@ const specs={
 function eventPayload(kind,p){
  switch(kind){
  case 'titleAdded':case 'titleRemoved':case 'titleRestored':case 'watchCycleStarted':case 'watchCycleCompleted':return exact(p,[]);
+ case 'seriesLifecycleChanged':return exact(p,['state'])&&one(p.state,['unknown','ongoing','ended']);
+ case 'seriesCatalogConfirmed':return exact(p,['day','timeZone','episodeIds','catalogEventIds'])&&isDay(p.day)&&zone(p.timeZone)&&unique(p.episodeIds,isUuid)&&unique(p.catalogEventIds,isUuid);
+ case 'seriesCycleCompleted':return exact(p,['day','timeZone','catalogEventId','lifecycleEventId','episodeIds'])&&isDay(p.day)&&zone(p.timeZone)&&isUuid(p.catalogEventId)&&isUuid(p.lifecycleEventId)&&unique(p.episodeIds,isUuid)&&p.episodeIds.length>0;
+ case 'watchCycleReopened':return exact(p,['completionEventId'])&&isUuid(p.completionEventId);
  case 'titleDetailsChanged':return exact(p,['fields'])&&unique(p.fields,k=>one(k,TITLE_DETAIL_FIELDS))&&p.fields.length>0&&p.fields.every((k,i)=>i===0||p.fields[i-1]<k);
  case 'collectionCreated':case 'collectionRenamed':return exact(p,[]);
  case 'collectionArchiveChanged':return exact(p,['archived'])&&typeof p.archived==='boolean';
@@ -97,7 +101,12 @@ export function validateDomain(data){
   if(e.watchCycleId!==null&&!sameCycle(e.watchCycleId,e.aggregateId))return false;
   const k=e.kind,p=e.payload;
   if(one(k,['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;
-  if(one(k,['watchCycleStarted','watchCycleCompleted'])&&(e.entityId!==e.watchCycleId||e.watchCycleId===null))return false;
+  if(one(k,['watchCycleStarted','watchCycleCompleted','seriesCycleCompleted','watchCycleReopened'])&&(e.entityId!==e.watchCycleId||e.watchCycleId===null))return false;
+  if(one(k,['seriesLifecycleChanged','seriesCatalogConfirmed','seriesCycleCompleted','watchCycleReopened'])&&title(e.aggregateId)?.type!=='series')return false;
+  if(one(k,['seriesLifecycleChanged','seriesCatalogConfirmed'])&&(e.entityId!==e.aggregateId||e.watchCycleId!==null))return false;
+  if(k==='seriesCatalogConfirmed'&&(!p.episodeIds.every(id=>episodeTitle(id)===e.aggregateId)||!p.catalogEventIds.every(id=>I.events.get(id)?.aggregateId===e.aggregateId)))return false;
+  if(k==='seriesCycleCompleted'&&(!p.episodeIds.every(id=>episodeTitle(id)===e.aggregateId)||I.events.get(p.catalogEventId)?.kind!=='seriesCatalogConfirmed'||I.events.get(p.lifecycleEventId)?.kind!=='seriesLifecycleChanged'||e.datePrecision!=='instant'||e.effectiveAt!==e.recordedAt))return false;
+  if(k==='watchCycleReopened'&&(!one(I.events.get(p.completionEventId)?.kind,['watchCycleCompleted','seriesCycleCompleted'])||I.events.get(p.completionEventId)?.watchCycleId!==e.watchCycleId))return false;
   if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
   if(k==='seasonAdded'){const r=I.seasons.get(e.entityId);if(!r||r.titleId!==e.aggregateId||e.watchCycleId!==null||r.catalogVersion!==1||r.number!==p.number||r.special!==p.special)return false;}
   if(k==='episodeAdded'){const r=I.episodes.get(e.entityId);if(!r||episodeTitle(r.id)!==e.aggregateId||e.watchCycleId!==null||r.catalogVersion!==1||r.seasonId!==p.seasonId||r.number!==p.number||r.releaseDay!==p.releaseDay||r.runtimeMinutes!==p.runtimeMinutes)return false;}

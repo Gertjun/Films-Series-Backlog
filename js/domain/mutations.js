@@ -5,6 +5,7 @@ import {migrate,validatePayload} from '../data/foundation.js';
 import {causalIndex} from '../history/causality.js';
 import {frontier} from '../history/coverage.js';
 import {auditHistory} from '../history/projections.js';
+import {seriesEvidence,dayInZone,cycleKinds} from '../history/series-evidence.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 const reject=()=>{throw new Error('Ongeldige of niet toegestane domeinmutatie.');};
 const keys=(x,required,optional=[])=>x&&Object.getPrototypeOf(x)===Object.prototype&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
@@ -86,6 +87,35 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   const r=add('episodes',{seasonId:s.id,number:c.number,label:c.label??null,releaseDay:c.releaseDay??null,runtimeMinutes:c.runtimeMinutes??null,catalogVersion:1});entityId=r.id;
   emit('episodeAdded',t.id,r.id,null,{seasonId:r.seasonId,number:r.number,releaseDay:r.releaseDay,runtimeMinutes:r.runtimeMinutes},atNow);
   emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
+ }
+ case 'setSeriesLifecycle':{
+  check(c,['type','titleId','state']);const t=title(c.titleId);if(t.type!=='series'||!['unknown','ongoing','ended'].includes(c.state))reject();
+  const ev=seriesEvidence(d,t.id,dayInZone(now,'UTC'));entityId=t.id;
+  if(ev.lifecycle===c.state&&!ev.conflict&&ev.lifecycleEvent){changed=false;break;}
+  emit('seriesLifecycleChanged',t.id,t.id,null,{state:c.state},atNow);break;
+ }
+ case 'confirmSeriesCatalog':{
+  check(c,['type','titleId','timeZone','confirm']);const t=title(c.titleId);if(t.type!=='series'||c.confirm!==true)reject();
+  const day=dayInZone(now,c.timeZone),ev=seriesEvidence(d,t.id,day);
+  if(!ev.catalog||!ev.facts||ev.legacy||ev.facts.unknown)throw Error('Bevestigen kan pas als alle reguliere afleveringen een bekende verschijningsdatum en catalogusbewijs hebben.');
+  entityId=t.id;emit('seriesCatalogConfirmed',t.id,t.id,null,{day,timeZone:c.timeZone,episodeIds:ev.facts.episodeIds,catalogEventIds:ev.catalog.frontier},atNow);break;
+ }
+ case 'completeSeriesCycle':{
+  check(c,['type','cycleId','timeZone','confirm']);const r=get('watchCycles',c.cycleId),t=title(r.titleId);
+  if(t.type!=='series'||r.status!=='active'||c.confirm!==true)reject();
+  const day=dayInZone(now,c.timeZone),ev=seriesEvidence(d,t.id,day),seen=new Set(d.watchRecords.filter(w=>w.cycleId===r.id&&!w.voided).map(w=>w.episodeId));
+  if(!ev.complete||ev.conflict||ev.lifecycle!=='ended'||ev.facts.future||!ev.facts.episodeIds.length||!ev.facts.episodeIds.every(id=>seen.has(id)))throw Error('Voltooien vereist een beëindigde serie, bevestigde volledige catalogus en alle verschenen reguliere afleveringen bekeken.');
+  if(r.startedAt!==null&&atNow.effectiveAt<r.startedAt)reject();
+  r.status='completed';r.completedAt=atNow.effectiveAt;touch(r);entityId=r.id;
+  emit('seriesCycleCompleted',t.id,r.id,r.id,{day,timeZone:c.timeZone,catalogEventId:ev.observation.id,lifecycleEventId:ev.lifecycleEvent.id,episodeIds:ev.facts.episodeIds},atNow);break;
+ }
+ case 'reopenSeriesCycle':{
+  check(c,['type','cycleId','confirm']);const r=get('watchCycles',c.cycleId),t=title(r.titleId);
+  if(t.type!=='series'||r.status!=='completed'||c.confirm!==true||d.watchCycles.some(x=>x.titleId===t.id&&(x.status==='active'||x.number>r.number)))reject();
+  const ci=causalIndex(d.events),hs=ci.maxima(d.events.filter(e=>e.entityId===r.id&&cycleKinds.includes(e.kind)));
+  if(hs.length!==1||!['watchCycleCompleted','seriesCycleCompleted'].includes(hs[0].kind))reject();
+  r.status='active';r.completedAt=null;touch(r);entityId=r.id;
+  emit('watchCycleReopened',t.id,r.id,r.id,{completionEventId:hs[0].id},atNow);break;
  }
  case 'startCycle':{
   check(c,['type','titleId'],['startedAt']);const t=title(c.titleId);

@@ -2,17 +2,15 @@
 import {COLLECTIONS,isDay,isInstant} from '../data/schema.js';
 import {validateVaultPayload} from '../data/vault-validation.js';
 import {applyCommand} from './mutations.js';
+import {seriesEvidence,dayInZone,cycleKinds} from '../history/series-evidence.js';
+import {causalIndex} from '../history/causality.js';
 import {normalizeTitle} from './films.js';
 const reject=message=>{throw Error(message);};
 const names=t=>[t.title,t.originalTitle,...(t.alternativeTitles??[])].filter(Boolean).map(normalizeTitle);
 export function matchingSeries(data,title,except=null){
  const key=normalizeTitle(title);return (data.mediaTitles??[]).filter(t=>t.type==='series'&&t.id!==except&&names(t).includes(key));
 }
-export function localDay(now=Date.now(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone){
- const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
- const get=k=>parts.find(p=>p.type===k).value;
- return get('year')+'-'+get('month')+'-'+get('day');
-}
+export function localDay(now=Date.now(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone){return dayInZone(now,zone);}
 export function seriesEpisodes(data,titleId){
  const seasons=new Map(data.seasons.filter(s=>s.titleId===titleId).map(s=>[s.id,s]));
  return data.episodes.filter(e=>seasons.has(e.seasonId)).map(e=>({...e,seasonNumber:seasons.get(e.seasonId).number,special:seasons.get(e.seasonId).special})).sort((a,b)=>a.seasonNumber-b.seasonNumber||a.number-b.number||a.id.localeCompare(b.id));
@@ -27,12 +25,12 @@ export function seriesProgress(data,titleId,{day=localDay(),cycleId=null}={}){
  if(cycleId!==null&&!cycle)reject('Kijkronde niet gevonden.');
  const episodes=seriesEpisodes(data,titleId),regular=episodes.filter(e=>!e.special);
  const aired=regular.filter(e=>e.releaseDay!==null&&e.releaseDay<=day),future=regular.filter(e=>e.releaseDay!==null&&e.releaseDay>day),unknown=regular.filter(e=>e.releaseDay===null);
- const conflict=data.historyConflicts.some(c=>c.aggregateId===titleId&&c.state==='open');
+ const evidence=seriesEvidence(data,titleId,day),conflict=evidence.conflict||data.historyConflicts.some(c=>c.aggregateId===titleId&&c.state==='open');
  const watches=cycle?data.watchRecords.filter(w=>w.cycleId===cycle.id&&!w.voided):[];
  const seen=new Set(watches.map(w=>w.episodeId));
  const count=xs=>xs.filter(e=>seen.has(e.id)).length;
  const watched=conflict?null:count(aired),next=conflict?null:aired.find(e=>!seen.has(e.id))??null;
- return {cycleId:cycle?.id??null,cycleNumber:cycle?.number??null,knownAired:aired.length,watchedKnown:watched,unknownRelease:unknown.length,watchedUnknown:conflict?null:count(unknown),future:future.length,specials:episodes.length-regular.length,watchedSpecials:conflict?null:count(episodes.filter(e=>e.special)),catalogComplete:false,percent:null,nextEpisodeId:next?.id??null,conflict,uniqueWatched:conflict?null:seen.size};
+ return {cycleId:cycle?.id??null,cycleNumber:cycle?.number??null,knownAired:aired.length,watchedKnown:watched,unknownRelease:unknown.length,watchedUnknown:conflict?null:count(unknown),future:future.length,specials:episodes.length-regular.length,watchedSpecials:conflict?null:count(episodes.filter(e=>e.special)),catalogComplete:!conflict&&evidence.complete,percent:!conflict&&evidence.complete&&aired.length?100*watched/aired.length:null,lifecycle:evidence.lifecycle,confirmedDay:evidence.observation?.payload.day??null,upToDate:!conflict&&evidence.complete&&aired.length>0&&watched===aired.length,cycleStatus:cycle?.status??null,nextEpisodeId:next?.id??null,conflict,uniqueWatched:conflict?null:seen.size};
 }
 export function applySeriesAction(snapshot,action,{now=Date.now()}={}){
  if(!validateVaultPayload(snapshot)||!action||typeof action.type!=='string')reject('Ongeldige serieactie.');
@@ -64,6 +62,16 @@ export function applySeriesAction(snapshot,action,{now=Date.now()}={}){
  case 'addSeriesEpisode':{
   const t=series(action.titleId),s=data.seasons.find(s=>s.id===action.seasonId&&s.titleId===t.id);if(!s)reject('Seizoen niet gevonden.');
   entityId=run({type:'addEpisode',seasonId:s.id,number:action.number,label:label(action.label),releaseDay:action.releaseDay??null,runtimeMinutes:action.runtimeMinutes??null});break;
+ }
+ case 'setSeriesLifecycle':series(action.titleId);entityId=run({type:'setSeriesLifecycle',titleId:action.titleId,state:action.state});break;
+ case 'confirmSeriesCatalog':series(action.titleId);entityId=run({type:'confirmSeriesCatalog',titleId:action.titleId,timeZone:action.timeZone,confirm:action.confirm});break;
+ case 'completeSeriesCycle':{
+  const t=series(action.titleId),c=activeCycle(t);if(!c||c.id!==action.cycleId)reject('De actieve kijkronde is gewijzigd.');
+  entityId=run({type:'completeSeriesCycle',cycleId:c.id,timeZone:action.timeZone,confirm:action.confirm});run({type:'setStatus',titleId:t.id,status:'watched'});break;
+ }
+ case 'reopenSeriesCycle':{
+  const t=series(action.titleId),c=data.watchCycles.find(c=>c.id===action.cycleId&&c.titleId===t.id);if(!c)reject('Kijkronde niet gevonden.');
+  entityId=run({type:'reopenSeriesCycle',cycleId:c.id,confirm:action.confirm});run({type:'setStatus',titleId:t.id,status:'inProgress'});break;
  }
  case 'startSeriesCycle':{
   const t=series(action.titleId);if(activeCycle(t))reject('Er is al een actieve kijkronde.');

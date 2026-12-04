@@ -95,3 +95,61 @@ test('stale UI cannot silently register against a different active round',()=>{
  const {d,titleId,ids}=fixture();const a=act(d,{type:'startSeriesCycle',titleId});assert.throws(()=>act(a.data,{type:'logEpisodes',titleId,episodeIds:[ids[0]],cycleId:null,timeZone:'UTC'}),/kijkronde is gewijzigd/);
  assert.equal(act(a.data,{type:'logEpisodes',titleId,episodeIds:[ids[0]],cycleId:a.entityId,timeZone:'UTC'}).watchIds.length,1);
 });
+
+function completeFixture(){
+ const a=act(initialData(),{type:'addSeries',title:'D16 fixture'}),titleId=a.entityId;
+ const s=act(a.data,{type:'addSeriesSeason',titleId,number:1,special:false}),seasonId=s.entityId;
+ const e=act(s.data,{type:'addSeriesEpisode',titleId,seasonId,number:1,releaseDay:'2026-11-01'});
+ const watched=act(e.data,{type:'logEpisodes',titleId,episodeIds:[e.entityId],timeZone:'UTC'});
+ const ended=act(watched.data,{type:'setSeriesLifecycle',titleId,state:'ended'});
+ const confirmed=act(ended.data,{type:'confirmSeriesCatalog',titleId,timeZone:'UTC',confirm:true});
+ return {d:confirmed.data,titleId,seasonId,episodeId:e.entityId,cycleId:watched.entityId,watchId:watched.watchIds[0],beforeConfirm:ended.data};
+}
+test('D16 explicit observation and completion, later addition invalidates current completeness without erasing old evidence',()=>{
+ const {d,titleId,seasonId,cycleId,beforeConfirm}=completeFixture();
+ const p=seriesProgress(d,titleId,{day});assert.equal(p.percent,100);assert.equal(p.catalogComplete,true);
+ assert.equal(seriesProgress(beforeConfirm,titleId,{day}).percent,null);
+ assert.throws(()=>act(beforeConfirm,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true}));
+ const done=act(d,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true});
+ assert.equal(done.data.watchCycles[0].status,'completed');assert.ok(validateVaultPayload(done.data));
+ const completion=done.data.events.find(e=>e.kind==='seriesCycleCompleted');assert.equal(completion.payload.episodeIds.length,1);
+ const later=act(done.data,{type:'addSeriesEpisode',titleId,seasonId,number:2,releaseDay:'2026-12-01'});
+ assert.ok(validateVaultPayload(later.data));assert.equal(seriesProgress(later.data,titleId,{day}).percent,null);
+ assert.equal(seriesProgress(later.data,titleId,{day}).nextEpisodeId,later.entityId);
+ const resumed=act(later.data,{type:'reopenSeriesCycle',titleId,cycleId,confirm:true});
+ assert.equal(resumed.entityId,cycleId);assert.equal(resumed.data.watchCycles.length,1);assert.equal(resumed.data.watchCycles[0].status,'active');
+ const watch=act(resumed.data,{type:'logEpisodes',titleId,cycleId,episodeIds:[later.entityId],timeZone:'UTC'});
+ assert.equal(seriesProgress(watch.data,titleId,{day}).watchedKnown,2);assert.ok(validateVaultPayload(watch.data));assert.deepEqual(watch.data.events.find(e=>e.id===completion.id),completion);
+ const restored=reconcilePayload(watch.data,done.data,{operation:'restore'});assert.equal(restored.watchCycles[0].status,'active');assert.equal(restored.watchRecords.length,2);
+});
+test('D16 ongoing series remains active; day expiration and future/unknown episodes fail closed',()=>{
+ const {d,titleId,cycleId,seasonId}=completeFixture(),ongoing=act(d,{type:'setSeriesLifecycle',titleId,state:'ongoing'});
+ assert.equal(seriesProgress(ongoing.data,titleId,{day}).upToDate,true);
+ assert.equal(seriesProgress(ongoing.data,titleId,{day:'2026-12-05'}).percent,null);
+ assert.throws(()=>act(ongoing.data,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true}));
+ const future=act(d,{type:'addSeriesEpisode',titleId,seasonId,number:2,releaseDay:'2027-01-01'});
+ const confirmed=act(future.data,{type:'confirmSeriesCatalog',titleId,timeZone:'UTC',confirm:true});
+ assert.throws(()=>act(confirmed.data,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true}));
+ const unknown=act(d,{type:'addSeriesEpisode',titleId,seasonId,number:2});
+ assert.throws(()=>act(unknown.data,{type:'confirmSeriesCatalog',titleId,timeZone:'UTC',confirm:true}));
+});
+test('D16 forged observation/completion fails audit, historic correction leaves old completion evidence intact',()=>{
+ const {d,titleId,cycleId,watchId}=completeFixture(),forged=structuredClone(d);
+ forged.events.find(e=>e.kind==='seriesCatalogConfirmed').payload.episodeIds=[];assert.equal(validateVaultPayload(forged),false);
+ const done=act(d,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true});
+ const fake=structuredClone(done.data);fake.events.find(e=>e.kind==='seriesCycleCompleted').payload.catalogEventId=fake.events[0].id;assert.equal(validateVaultPayload(fake),false);
+ const corrected=act(done.data,{type:'voidEpisodeWatch',recordId:watchId});
+ assert.ok(validateVaultPayload(corrected.data));assert.equal(seriesProgress(corrected.data,titleId,{day}).watchedKnown,0);
+ assert.equal(corrected.data.watchCycles[0].status,'completed'); // prior completion is a recorded fact, not current progress.
+});
+test('D16 concurrent catalog additions invalidate observation and concurrent cycle transition is refused',()=>{
+ const {d,titleId,cycleId,seasonId,beforeConfirm}=completeFixture();
+ const left=act(beforeConfirm,{type:'addSeriesEpisode',titleId,seasonId,number:2,releaseDay:'2026-12-01'});
+ const joined=merge(left.data,d);assert.ok(validateVaultPayload(joined));assert.equal(seriesProgress(joined,titleId,{day}).catalogComplete,false);
+ const done=act(d,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true});
+ const other=act(d,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true},1);
+ assert.throws(()=>merge(done.data,other.data));
+ const ongoing=act(d,{type:'setSeriesLifecycle',titleId,state:'ongoing'}),unknown=act(d,{type:'setSeriesLifecycle',titleId,state:'unknown'});
+ const conflict=merge(ongoing.data,unknown.data);assert.ok(validateVaultPayload(conflict));assert.equal(seriesProgress(conflict,titleId,{day}).conflict,true);
+ const resolved=act(conflict,{type:'setSeriesLifecycle',titleId,state:'ended'});assert.equal(seriesProgress(resolved.data,titleId,{day}).conflict,false);
+});

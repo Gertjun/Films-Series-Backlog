@@ -1,5 +1,6 @@
 import {COLLECTIONS,TITLE_DETAIL_FIELDS,emptyDomain} from './schema.js';
 import {validatePayload} from './validation.js';
+import {cycleKinds,cycleProjection} from '../history/series-evidence.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 import {canonical,equal,compareId,causalIndex,conflictIdentity} from '../history/causality.js';
 export class ReconciliationConflict extends Error {
@@ -19,7 +20,7 @@ function eventValue(e,field,index){
  case 'status':return getStatus(e,index);
  case 'priority':return e.kind==='titleAdded'?0:e.payload.priority;
  case 'removedAt':return e.kind==='titleRemoved'?e.createdAt:null;
- case 'cycle':return e.kind==='watchCycleStarted'?{status:'active',completedAt:null}:{status:'completed',completedAt:e.effectiveAt};
+ case 'cycle':return ['watchCycleStarted','watchCycleReopened'].includes(e.kind)?{status:'active',completedAt:null}:{status:'completed',completedAt:e.effectiveAt};
  case 'rating':return e.payload.score;
  case 'watch':return e.kind==='watchVoided'?{voided:true}: {effectiveAt:e.effectiveAt,datePrecision:e.datePrecision,timeZone:e.timeZone,durationMinutes:e.payload.durationMinutes,durationSource:e.payload.durationSource,serviceId:e.payload.serviceId,voided:false};
  default:fail('unknownField');
@@ -28,7 +29,7 @@ function eventValue(e,field,index){
 const fields={status:['status'],priority:['priority'],removedAt:['removedAt'],cycle:['status','completedAt'],rating:['score'],watch:['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId','voided']};
 const valueOf=(r,field)=>fields[field].length===1?r[fields[field][0]]:Object.fromEntries(fields[field].map(k=>[k,r[k]]));
 function relevant(events,id,field,conflicts){
- const kinds={priority:['titleAdded','priorityChanged'],removedAt:['titleAdded','titleRemoved','titleRestored'],cycle:['watchCycleStarted','watchCycleCompleted'],rating:['ratingChanged'],watch:['watchRecorded','watchCorrected','watchVoided']};
+ const kinds={priority:['titleAdded','priorityChanged'],removedAt:['titleAdded','titleRemoved','titleRestored'],cycle:['watchCycleStarted','watchCycleCompleted','seriesCycleCompleted','watchCycleReopened'],rating:['ratingChanged'],watch:['watchRecorded','watchCorrected','watchVoided']};
  return events.filter(e=>field==='status'?e.aggregateId===id&&isStatus(e,conflicts):e.entityId===id&&kinds[field].includes(e.kind));
 }
 function statusConflict(out,aggregateId,events){
@@ -165,6 +166,7 @@ export function mergeDomain(a,b){
  }
  duplicateWatches(out,ctx.cu);
  out.historyConflicts=sorted(out.historyConflicts);
+ if(out.watchCycles.some(r=>out.events.some(e=>e.entityId===r.id&&['seriesCycleCompleted','watchCycleReopened'].includes(e.kind))&&!cycleProjection(out.events.filter(e=>e.entityId===r.id&&cycleKinds.includes(e.kind)),ctx.cu)))fail('concurrentCycle');
  if(!validatePayload(out))fail('incompatibleRecords');
  return canonical(out);
 }

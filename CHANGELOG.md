@@ -1,4 +1,7 @@
 # Changelog
+## 0.18.0 – ontwikkelkandidaat (niet gepubliceerd)
+- D16: expliciete causale catalogusbevestiging, levenscyclus, unieke voortgang, bewust voltooien en heropenen met behoud van afsluitbewijs en bestaande UUID. Cataloguscorrecties en resterende seriedetails volgen.
+
 ## 0.17.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Fase 3 formeel geaccepteerd. Eerste fase-4-bundel: offline series, seizoenen, afleveringen, catalogusevents, atomair individuele/bulk-kijkmomenten, unieke voortgang op bekende verschenen afleveringen, correcties. Catalogusvolledigheid en afronding kijkrondes nog open.
 
