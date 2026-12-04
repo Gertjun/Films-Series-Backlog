@@ -1,6 +1,7 @@
 import { h } from './core/dom.js';
 import { card, emptyState } from './core/ui.js';
 import { APP } from './config.js';
+import { renderCsvPortability } from './screens/csv-portability.js';
 import { renderPortability } from './screens/portability.js';
 import { renderHistory } from './screens/history.js';
 import { renderDashboard } from './screens/dashboard.js';
@@ -57,6 +58,7 @@ export const app = {
         ...renderDashboard(ctx.data,openTitle),
         card('Externe metadata',h('p',{class:'hint'},'TMDB is uitgeschakeld. Actuele streamingbeschikbaarheid is onbekend; je eigen kijkdiensten en kijkmomenten zijn offline beschikbaar.'),renderMetadataPreview(()=>ctx.getExternalRequestSignal())),
         renderPortability(ctx),
+        renderCsvPortability(ctx),
         card('Weergave',themeControl())
       );
     } else {

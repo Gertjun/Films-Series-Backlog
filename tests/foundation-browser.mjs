@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.26.0'));
+  assert.ok(names.includes('shell:/films/:0.27.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -514,6 +514,54 @@ try {
   assert.equal(await page.evaluate(async()=>JSON.stringify((await import('./js/core/vault.js')).getEnvelope().wrappedKey)),candidate.wrapped);
   await choose(source);await portable.getByText('Geen wijzigingen nodig.',{exact:true}).waitFor();
   assert.deepEqual(await snapshot(),imported);assert.equal(providerRequests.length,requestsPortable);
+  // CSV catalog exchange, mapping, invalid row rejection, duplicate skips,
+  // current-state checkpoint and integrated encrypted recovery.
+  const csvHost=page.locator('#csv-data'),beforeCsv=await snapshot();
+  const oldBackup=await page.evaluate(async()=>{
+    const v=await import('./js/core/vault.js'),{createVault}=await import('./js/core/vault-factory.js'),{APP}=await import('./js/config.js');
+    const source=createVault({storagePrefix:'films-csv-backup-fixture',kdfIterations:100000,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});
+    try{const data=v.getData();delete data.__pwaSync;await source.create('Synthetic-csv-backup-password',data);return JSON.stringify(source.getEnvelope());}finally{await source.reset();await source.dispose();}
+  });
+  const chooseCsv=text=>csvHost.locator('#csv-file').setInputFiles({name:'fixture.csv',mimeType:'text/csv',buffer:Buffer.from(text)});
+  const csvDownload=page.waitForEvent('download');await csvHost.getByRole('button',{name:'Bibliotheek CSV exporteren'}).click();const csvFile=await readFile(await (await csvDownload).path());
+  assert.match(csvFile.toString('utf8'),/title_escaped/);assert.doesNotMatch(csvFile.toString('utf8'),/synthetic-film-browser|__pwaSync/);assert.deepEqual(await snapshot(),beforeCsv);
+  await chooseCsv('Naam;Soort;Score\nOngeldige titel;film;11');
+  await csvHost.locator('#csv-map-title').waitFor();await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  assert.equal(await csvHost.locator('#csv-counts').textContent(),'0 nieuw · 0 overgeslagen · 1 ongeldig');
+  assert.ok(await csvHost.locator('#csv-commit').isDisabled());assert.deepEqual(await snapshot(),beforeCsv);
+  const csvText='Naam;Soort;Score;Status\nCSV film;film;0;bekeken\nCSV film;film;9;backlog\nCSV serie;serie;8,5;bezig\nPortable import fixture;film;7;backlog';
+  await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();
+  await csvHost.locator('#csv-map-rating').selectOption('-1');await csvHost.locator('#csv-map-rating').selectOption('2');
+  await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  assert.equal(await csvHost.locator('#csv-counts').textContent(),'2 nieuw · 2 overgeslagen · 0 ongeldig');
+  assert.deepEqual(await snapshot(),beforeCsv);
+  await page.locator('.app-nav-btn[data-screen=history]').click();await page.locator('.app-nav-btn[data-screen=overview]').click();
+  assert.equal(await csvHost.locator('#csv-commit').count(),0);
+  await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  await csvHost.locator('#csv-commit').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('CSV lokaal opgeslagen'));
+  const csvImported=await snapshot();
+  assert.equal(csvImported.data.mediaTitles.length,beforeCsv.data.mediaTitles.length+2);assert.deepEqual(csvImported.data.watchRecords,beforeCsv.data.watchRecords);assert.deepEqual(csvImported.data.watchCycles,beforeCsv.data.watchCycles);
+  const csvFilm=csvImported.data.mediaTitles.find(t=>t.title==='CSV film');assert.equal(csvFilm.status,'watched');assert.equal(csvImported.data.ratings.find(r=>r.titleId===csvFilm.id).score,0);
+  assert.equal(csvImported.data.historyCheckpoints.at(-1).coverage,'unknown');
+  assert.ok(csvImported.data.events.slice(beforeCsv.data.events.length).every(e=>e.source==='import'));
+  for(const old of beforeCsv.data.events)assert.deepEqual(csvImported.data.events.find(e=>e.id===old.id),old);
+  await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();assert.equal(await csvHost.locator('#csv-counts').textContent(),'0 nieuw · 4 overgeslagen · 0 ongeldig');assert.ok(await csvHost.locator('#csv-commit').isDisabled());assert.deepEqual(await snapshot(),csvImported);
+  // Restore an independent-key, older encrypted backup after CSV import.
+  // Import checkpoint, UUIDs, ratings and all old events must survive.
+  await portable.getByRole('button',{name:'Versleutelde back-up en herstel'}).click();
+  await page.locator('#form-restore [name=file]').setInputFiles({name:'older.json',mimeType:'application/json',buffer:Buffer.from(oldBackup)});
+  await page.locator('#form-restore [name=password]').fill('Synthetic-csv-backup-password');
+  await page.locator('#form-restore').evaluate(el=>el.requestSubmit());
+  await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Back-up samengevoegd'));
+  const restored=await snapshot();
+  for(const k of ['mediaTitles','events','historyCheckpoints','watchCycles','watchRecords','ratings'])for(const old of csvImported.data[k])assert.deepEqual(restored.data[k].find(x=>x.id===old.id),old);
+  assert.equal(restored.device,csvImported.device);
+  assert.equal(await page.evaluate(async()=>JSON.stringify((await import('./js/core/vault.js')).getEnvelope().wrappedKey)),candidate.wrapped);
+  // Settings may remain open after restore; use the existing settings close route.
+  await page.evaluate(()=>globalThis.syntheticCoreContext.go('overview'));
+  await page.locator('.app-nav-btn[data-screen=overview]').click({force:true});
+  await page.locator('#csv-data').waitFor();
+  console.log('PASS: CSV mapping, duplicate skip, atomic import with unknown checkpoint and encrypted older backup preservation');
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
   await page.locator('#analysis-coverage').waitFor();
   console.log('PASS: actual offline personal JSON download/roundtrip, validated preview, navigation/lock purge, transactional import, key/device retention, idempotency');

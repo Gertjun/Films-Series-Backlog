@@ -5,7 +5,7 @@ const labels={mediaTitles:'Titels',seasons:'Seizoenen',episodes:'Afleveringen',w
 const button=(text,onClick,props={})=>h('button',{type:'button',class:'btn',onClick,...props},text);
 export function renderPortability(ctx){
  const host=h('div',{id:'portable-data',class:'stack'}),panel=h('div',{id:'portable-preview',class:'stack'}),status=h('p',{id:'portable-status',role:'status','aria-live':'polite'});
- let current=null,serial=0,busy=false,timer,signal,observer,listener;
+ let current=null,serial=0,busy=false,timer,signal,observer,listener,started=0;
  const file=h('input',{id:'portable-file',type:'file',accept:'.json,application/json'});
  const ready=()=>host.isConnected&&!ctx.getExternalRequestSignal().aborted;
  function clear(message=''){
@@ -17,7 +17,7 @@ export function renderPortability(ctx){
   signal=ctx.getExternalRequestSignal();if(signal.aborted)return false;
   listener=()=>clear('Importvoorbeeld gewist.');signal.addEventListener('abort',listener,{once:true});
   observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});
-  timer=setTimeout(()=>clear('Importvoorbeeld verlopen. Lees het bestand opnieuw.'),5*60*1000);return true;
+  started=Date.now();timer=setTimeout(()=>clear('Importvoorbeeld verlopen. Lees het bestand opnieuw.'),5*60*1000);return true;
  }
  function show(review,valid){
   const confirm=button('Import samenvoegen',async()=>{
@@ -43,7 +43,7 @@ export function renderPortability(ctx){
   const selected=file.files?.[0];clear();if(!selected||!ready()||busy)return;
   if(selected.size>MAX_PORTABLE_BYTES){status.textContent='Bestand te groot (maximaal 16 MiB).';return;}
   if(!arm())return;const ticket=serial,session=signal;
-  const valid=()=>ticket===serial&&host.isConnected&&!session.aborted&&ctx.getExternalRequestSignal()===session;
+  const valid=()=>ticket===serial&&host.isConnected&&!session.aborted&&Date.now()>=started&&Date.now()-started<5*60*1000&&ctx.getExternalRequestSignal()===session;
   status.textContent='Bestand lokaal controleren…';
   try{
    const bytes=new Uint8Array(await selected.arrayBuffer());if(!valid())return;
@@ -62,7 +62,7 @@ export function renderPortability(ctx){
   }),
   h('label',{class:'field'},h('span',{},'Persoonlijk JSON-bestand kiezen (max. 16 MiB)'),file),
   status,panel,
-  h('p',{class:'hint'},'Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV volgt in een afzonderlijke stap.'),
+  h('p',{class:'hint'},'Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling.'),
   button('Versleutelde back-up en herstel',()=>{clear();ctx.openSettings('backup');}));
  return card('Import en export',host);
 }

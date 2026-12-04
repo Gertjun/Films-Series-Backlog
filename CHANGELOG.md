@@ -1,4 +1,7 @@
 # Changelog
+## 0.27.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Beperkte CSV-uitwisseling van actieve titels met UTF-8, flexibele kolommapping, dubbele naamdetectie, expliciete preview en één Core-transactie. Importgebeurtenissen op importmoment, onbekend checkpoint en aparte bevestiging actuele stand; geen fictieve kijkhistorie. Integrale JSON/CSV/versleuteld herstelregressie. Onafhankelijke CI vereist.
+
 ## 0.26.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Fase 6 geaccepteerd; fase 7 parallel gestart. Persoonlijke versiegebonden leesbare JSON-export, strikte lokale bestandsvalidatie en historiebehoudend importvoorbeeld met collectieaantallen, mogelijke dubbelnamen/conflicten, sessie-/snapshotbinding en atomaire Core-update. Geen provider-, credential- of syncmetadata in export; versleutelde back-up afzonderlijk. CSV volgt. Onafhankelijke CI vereist.
 
