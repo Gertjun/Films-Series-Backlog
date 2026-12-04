@@ -1,4 +1,7 @@
 # Changelog
+## 0.28.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Fase 7 geaccepteerd, fase 8 parallel gestart. Responsieve appbediening, benoemde scrollregio's, focus bij titelopening en terugkeer, scrollbehoud series, toegankelijke importtabellen, previewwissen bij instellingen, duidelijke scheiding technische Core-export/persoonlijke JSON/CSV. Geen Core-, schema- of providerwijziging; onafhankelijke CI vereist.
+
 ## 0.27.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Beperkte CSV-uitwisseling van actieve titels met UTF-8, flexibele kolommapping, dubbele naamdetectie, expliciete preview en één Core-transactie. Importgebeurtenissen op importmoment, onbekend checkpoint en aparte bevestiging actuele stand; geen fictieve kijkhistorie. Integrale JSON/CSV/versleuteld herstelregressie. Onafhankelijke CI vereist.
 

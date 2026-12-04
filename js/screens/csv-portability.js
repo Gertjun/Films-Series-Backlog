@@ -13,9 +13,10 @@ export function renderCsvPortability(ctx){
  let serial=0,parsed=null,current=null,session=null,listener,observer,timer,busy=false,expires=0,started=0;
  const ready=()=>host.isConnected&&!ctx.getExternalRequestSignal().aborted;
  function clearPreview(){if(current)discardCsvImport(current);current=null;preview.replaceChildren();}
- function clear(message=''){serial++;clearPreview();parsed=null;mappingPanel.replaceChildren();file.value='';clearTimeout(timer);session?.removeEventListener('abort',listener);observer?.disconnect();session=null;status.textContent=message;}
+ function clear(message=''){serial++;clearPreview();parsed=null;mappingPanel.replaceChildren();file.value='';document.removeEventListener('settings:open',onSettings);clearTimeout(timer);session?.removeEventListener('abort',listener);observer?.disconnect();session=null;status.textContent=message;}
  function valid(ticket){return serial===ticket&&host.isConnected&&session&&!session.aborted&&Date.now()>=started&&Date.now()<expires&&ctx.getExternalRequestSignal()===session;}
- function arm(){session=ctx.getExternalRequestSignal();if(session.aborted)return false;started=Date.now();expires=started+5*60*1000;listener=()=>clear('CSV-voorbeeld gewist.');session.addEventListener('abort',listener,{once:true});observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});timer=setTimeout(()=>clear('CSV-voorbeeld verlopen.'),5*60*1000);return true;}
+ const onSettings=()=>clear('CSV-voorbeeld gewist.');
+ function arm(){session=ctx.getExternalRequestSignal();if(session.aborted)return false;started=Date.now();expires=started+5*60*1000;listener=()=>clear('CSV-voorbeeld gewist.');session.addEventListener('abort',listener,{once:true});observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});document.addEventListener('settings:open',onSettings);timer=setTimeout(()=>clear('CSV-voorbeeld verlopen.'),5*60*1000);return true;}
  function showMapping(ticket){
   const mapping=suggestMapping(parsed.header),controls=Object.fromEntries(CSV_FIELDS.map(k=>[k,select('csv-map-'+k,[[-1,'Niet importeren'],...parsed.header.map((name,i)=>[i,name])],mapping[k])]));
   const defaultType=select('csv-default-type',[['','Geen standaardtype'],['movie','Film'],['series','Serie']],'');
@@ -36,7 +37,7 @@ export function renderCsvPortability(ctx){
     },{id:'csv-commit',disabled:review.invalid>0||review.added===0});
     preview.replaceChildren(h('h3',{},'CSV-importvoorbeeld'),h('p',{id:'csv-counts'},review.added+' nieuw · '+review.skipped+' overgeslagen · '+review.invalid+' ongeldig'),
      h('p',{class:'hint'},'Status en rating zijn huidige observaties op importmoment. Geen kijkrondes, kijkmomenten of historische datums. Ongeldige rijen blokkeren de gehele import. Dubbelnamen worden niet automatisch gekoppeld of hersteld.'),
-     h('div',{class:'analysis-table-wrap'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},['Rij','Titel','Type','Status','Jaar','Minuten','Rating','Prioriteit','Favoriet','Besluit'].map(x=>h('th',{scope:'col'},x)))),h('tbody',{},review.rows.map(r=>h('tr',{},h('th',{scope:'row'},r.row),...[r.value?.title??'—',r.value?.type??'—',r.value?.status??'—',r.value?.releaseYear??'—',r.value?.runtimeMinutes??'—',r.value?.rating??'—',r.value?.priority??'—',r.value?String(r.value.favorite):'—',r.reason].map(x=>h('td',{},x))))))),
+     h('div',{class:'analysis-table-wrap',role:'region',tabindex:'0','aria-label':'Importtabel, horizontaal verschuifbaar'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},['Rij','Titel','Type','Status','Jaar','Minuten','Rating','Prioriteit','Favoriet','Besluit'].map(x=>h('th',{scope:'col'},x)))),h('tbody',{},review.rows.map(r=>h('tr',{},h('th',{scope:'row'},r.row),...[r.value?.title??'—',r.value?.type??'—',r.value?.status??'—',r.value?.releaseYear??'—',r.value?.runtimeMinutes??'—',r.value?.rating??'—',r.value?.priority??'—',r.value?String(r.value.favorite):'—',r.reason].map(x=>h('td',{},x))))))),
      commit,button('CSV-voorbeeld wissen',()=>clear('CSV-voorbeeld gewist.')));
     status.textContent='CSV-voorbeeld gereed. Nog niets opgeslagen.';
    }catch(e){status.textContent=e.message;}

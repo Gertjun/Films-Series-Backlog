@@ -9,7 +9,7 @@ export const APP = {
 
   // Semver. Bij ELKE release ook VERSION in sw.js gelijk ophogen,
   // anders krijgen geïnstalleerde apps de update niet.
-  version: '0.27.0',
+  version: '0.28.0',
   syncDetails: true,
   validatePayload: validateVaultPayload,
   reconcilePayload,

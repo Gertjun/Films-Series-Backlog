@@ -10,7 +10,7 @@ const minutes=n=>fmt(n)+' min';
 const value=(n,unit=fmt)=>n===null?'Onbekend':unit(n);
 const stat=(label,n,hint)=>h('section',{class:'card card-pad media-summary'},h('h3',{class:'card-title'},label),h('p',{class:'media-summary-value'},n),h('p',{class:'hint'},hint));
 function table(headers,rows){
- return h('div',{class:'analysis-table-wrap',tabindex:'0','aria-label':'Gegevenstabel, horizontaal verschuifbaar'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{scope:'col'},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map((v,i)=>h(i?'td':'th',i?{}:{scope:'row'},v)))))));
+ return h('div',{class:'analysis-table-wrap',role:'region',tabindex:'0','aria-label':'Gegevenstabel, horizontaal verschuifbaar'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{scope:'col'},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map((v,i)=>h(i?'td':'th',i?{}:{scope:'row'},v)))))));
 }
 const svg=(name,attrs,...children)=>{
  const el=document.createElementNS('http://www.w3.org/2000/svg',name);

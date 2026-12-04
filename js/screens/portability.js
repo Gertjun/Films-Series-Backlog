@@ -10,13 +10,14 @@ export function renderPortability(ctx){
  const ready=()=>host.isConnected&&!ctx.getExternalRequestSignal().aborted;
  function clear(message=''){
   serial++;if(current)discardPortableImport(current);current=null;
-  clearTimeout(timer);signal?.removeEventListener('abort',listener);observer?.disconnect();signal=null;observer=null;listener=null;
+  document.removeEventListener('settings:open',onSettings);clearTimeout(timer);signal?.removeEventListener('abort',listener);observer?.disconnect();signal=null;observer=null;listener=null;
   panel.replaceChildren();file.value='';status.textContent=message;
  }
+ const onSettings=()=>clear('Importvoorbeeld gewist.');
  function arm(){
   signal=ctx.getExternalRequestSignal();if(signal.aborted)return false;
   listener=()=>clear('Importvoorbeeld gewist.');signal.addEventListener('abort',listener,{once:true});
-  observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});
+  observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});document.addEventListener('settings:open',onSettings);
   started=Date.now();timer=setTimeout(()=>clear('Importvoorbeeld verlopen. Lees het bestand opnieuw.'),5*60*1000);return true;
  }
  function show(review,valid){
@@ -32,7 +33,7 @@ export function renderPortability(ctx){
    finally{busy=false;}
   },{id:'portable-commit',disabled:review.unchanged});
   panel.replaceChildren(h('h3',{},'Importvoorbeeld'),h('p',{class:'hint'},'Bestandsmoment: '+review.exportedAt+' (geen bewijs van historische herkomst). Alle identiteiten en bestaande gebeurtenissen blijven behouden.'),
-   h('div',{class:'analysis-table-wrap'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},['Onderdeel','Huidig','Bestand','Resultaat','Nieuw','Gewijzigd'].map(x=>h('th',{scope:'col'},x)))),h('tbody',{},review.counts.map(c=>h('tr',{dataset:{portableCollection:c.key}},h('th',{scope:'row'},labels[c.key]),...[c.current,c.incoming,c.result,c.added,c.changed].map(n=>h('td',{},n))))))),
+   h('div',{class:'analysis-table-wrap',role:'region',tabindex:'0','aria-label':'Importtabel, horizontaal verschuifbaar'},h('table',{class:'analysis-table'},h('thead',{},h('tr',{},['Onderdeel','Huidig','Bestand','Resultaat','Nieuw','Gewijzigd'].map(x=>h('th',{scope:'col'},x)))),h('tbody',{},review.counts.map(c=>h('tr',{dataset:{portableCollection:c.key}},h('th',{scope:'row'},labels[c.key]),...[c.current,c.incoming,c.result,c.added,c.changed].map(n=>h('td',{},n))))))),
    h('p',{},review.openConflicts+' open historische conflicten in het resultaat. Onbekende historische dekking kan blijven bestaan.'),
    h('p',{},review.possibleDuplicateTitles.length+' mogelijk gelijknamige titels met andere UUID’s; geen automatische samenvoeging.'),
    ...review.possibleDuplicateTitles.slice(0,20).map(t=>h('p',{class:'hint'},t.title+' · '+t.type+' · '+t.id.slice(-8))),
@@ -62,7 +63,7 @@ export function renderPortability(ctx){
   }),
   h('label',{class:'field'},h('span',{},'Persoonlijk JSON-bestand kiezen (max. 16 MiB)'),file),
   status,panel,
-  h('p',{class:'hint'},'Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling.'),
+  h('p',{class:'hint'},'Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling. De technische Core-export in Instellingen is géén persoonlijk JSON-importbestand en kan synchronisatieadministratie bevatten.'),
   button('Versleutelde back-up en herstel',()=>{clear();ctx.openSettings('backup');}));
  return card('Import en export',host);
 }

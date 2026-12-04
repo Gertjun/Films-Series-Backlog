@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.27.0'));
+  assert.ok(names.includes('shell:/films/:0.28.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -566,6 +566,73 @@ try {
   await page.locator('#dlg-settings').waitFor({state:'hidden'});
   await page.locator('#csv-data').waitFor();
   console.log('PASS: CSV mapping, duplicate skip, atomic import with unknown checkpoint and encrypted older backup preservation');
+  // App-owned responsive/keyboard and preview lifecycle checks.
+  const beforeUX=await snapshot();
+  await choose(source);await portable.getByText('Importvoorbeeld gereed. Nog niets opgeslagen.',{exact:true}).waitFor();
+  await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();
+  await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  assert.equal(await csvHost.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
+  assert.equal(await portable.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
+  await page.locator('.app-nav-btn[data-screen=settings]').click();
+  await page.locator('#dlg-settings').waitFor({state:'visible'});
+  assert.equal(await portable.locator('#portable-commit').count(),0);
+  assert.equal(await csvHost.locator('#csv-commit').count(),0);
+  await page.locator('#settings-menu [data-page=backup]').click();
+  await page.getByRole('button',{name:'Technische Core-export (JSON)',exact:true}).waitFor();
+  await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await page.locator('#dlg-settings').waitFor({state:'hidden'});
+  await page.locator('.app-nav-btn[data-screen=library]').click();
+  const search=page.locator('#film-filters [name=query]');
+  await search.fill('CSV film');
+  const film=page.locator('[data-film-id]').filter({hasText:'CSV film'});
+  await film.focus();await page.keyboard.press('Enter');
+  const heading=page.locator('#film-detail h2');
+  await heading.waitFor();assert.equal(await heading.textContent(),'CSV film');
+  assert.ok(await heading.evaluate(el=>document.activeElement===el));
+  await page.getByRole('button',{name:'Detail sluiten',exact:true}).click();
+  assert.ok(await film.evaluate(el=>document.activeElement===el));
+  const seriesSearch=page.locator('#series-filters [name=query]');
+  await seriesSearch.fill('CSV serie');
+  const seriesRow=page.locator('[data-series-id]').filter({hasText:'CSV serie'});
+  await seriesRow.focus();await page.keyboard.press('Enter');
+  assert.equal(await heading.textContent(),'CSV serie');
+  assert.ok(await heading.evaluate(el=>document.activeElement===el));
+  await page.getByRole('button',{name:'Detail sluiten',exact:true}).click();
+  assert.ok(await seriesRow.evaluate(el=>document.activeElement===el));
+  for(const [width,height] of [[320,640],[390,844],[640,400],[768,1024],[1280,800]]){
+    await page.setViewportSize({width,height});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    assert.ok(await film.evaluate(el=>el.getBoundingClientRect().height>=44));
+    assert.ok(await seriesRow.evaluate(el=>el.getBoundingClientRect().height>=44));
+    await page.locator('.app-nav-btn[data-screen=overview]').click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.locator('.app-nav-btn[data-screen=history]').click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.locator('.app-nav-btn[data-screen=analysis]').click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.locator('.app-nav-btn[data-screen=library]').click();
+  }
+  await page.locator('.app-nav-btn[data-screen=overview]').click();
+  const themeSelect=page.locator('#app-root label').filter({has:page.getByText('Thema',{exact:true})}).locator('select');
+  const themeBefore=await themeSelect.inputValue();
+  const contrast=await page.evaluate(()=>{
+    const luminance=c=>{const x=c.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*x[0]+.7152*x[1]+.0722*x[2];};
+    const root=document.documentElement,old=root.dataset.pwaTheme,result=[];
+    for(const theme of ['light','dark','black','navy','soft','contrast']){
+      root.dataset.pwaTheme=theme;
+      const card=document.querySelector('#dashboard-metrics .media-summary'),hint=card.querySelector('.hint'),bg=luminance(getComputedStyle(card).backgroundColor);
+      const ratio=color=>{const a=luminance(color);return (Math.max(a,bg)+.05)/(Math.min(a,bg)+.05);};
+      result.push({theme,text:ratio(getComputedStyle(card).color),muted:ratio(getComputedStyle(hint).color)});
+    }
+    if(old===undefined)delete root.dataset.pwaTheme;else root.dataset.pwaTheme=old;
+    return result;
+  });
+  assert.equal(await themeSelect.inputValue(),themeBefore);
+  for(const c of contrast){assert.ok(c.text>=4.5,JSON.stringify(c));assert.ok(c.muted>=4.5,JSON.stringify(c));}
+  console.log('App theme contrast text/muted:',JSON.stringify(contrast));
+  assert.deepEqual(await snapshot(),beforeUX);
+  assert.equal(providerRequests.length,requestsPortable);
+  console.log('PASS: app keyboard title focus/return, five responsive widths, named scroll regions, import previews cleared on settings, theme contrast and read-only UX');
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
   await page.locator('#analysis-coverage').waitFor();
   console.log('PASS: actual offline personal JSON download/roundtrip, validated preview, navigation/lock purge, transactional import, key/device retention, idempotency');

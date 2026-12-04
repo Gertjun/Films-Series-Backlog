@@ -48,7 +48,7 @@ export const app = {
       let node=root.querySelector('[data-library-state]');
       if(!node){node=h('div',{hidden:true,dataset:{libraryState:'{}'}});root.append(node);}
       const state=JSON.parse(node.dataset.libraryState);
-      node.dataset.libraryState=JSON.stringify({...state,selected:id});
+      node.dataset.libraryState=JSON.stringify({...state,selected:id,focusDetail:true});
       ctx.go('library');
     };
     if(ctx.screen==='history'){

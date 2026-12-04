@@ -37,11 +37,13 @@ export function renderMetadataPreview(getSignal){
   const results=h('div',{id:'preview-results',class:'stack'}),detail=h('div',{id:'preview-detail',class:'stack'});
   function stop(message='Voorbeeld gesloten en gewist.'){
    if(!active)return;
-   active=false;local.abort();adapter.close();clearTimeout(timer);observer?.disconnect();
+   document.removeEventListener('settings:open',onSettings);active=false;local.abort();adapter.close();clearTimeout(timer);observer?.disconnect();
    coreSignal.removeEventListener('abort',onAbort);dispose=null;content.replaceChildren();replace(results);replace(detail);status.textContent='';
    idle(message);
   }
   dispose=stop;
+  const onSettings=()=>stop('Voorbeeld gesloten en gewist.');
+  document.addEventListener('settings:open',onSettings);
   const onAbort=()=>stop('Voorbeeldsessie beëindigd en gewist.');
   coreSignal.addEventListener('abort',onAbort,{once:true});
   function valid(){
