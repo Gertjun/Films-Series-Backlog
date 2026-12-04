@@ -42,3 +42,21 @@
 .metadata-preview-poster span:first-child {font-size:2rem;}
 .metadata-preview button {white-space:normal;max-width:100%;}
 .metadata-preview ul {padding-inline-start:24px;}
+
+/* Phase 6: local accessible charts and matching tabular data. */
+.analysis-table-wrap{max-width:100%;overflow-x:auto;min-width:0;}
+.analysis-table{width:100%;border-collapse:collapse;font-size:.88rem;}
+.analysis-table th,.analysis-table td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);overflow-wrap:anywhere;}
+.analysis-table td:not(:first-child){font-variant-numeric:tabular-nums;}
+.analysis-table th:first-child{min-width:70px;}
+.analysis-axis{fill:var(--text);font-size:12px;}
+.analysis-gridline{stroke:var(--border);stroke-width:1;}
+.analysis-movie{fill:var(--accent);stroke:var(--accent);}
+.analysis-series{fill:var(--text);stroke:var(--text);}
+.analysis-line{fill:none;stroke-width:2.5;}
+.analysis-bars{display:grid;gap:8px;}
+.analysis-bar-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.85rem;}
+.analysis-bar-track{min-width:0;background:var(--surface-2);min-height:18px;border-radius:4px;overflow:hidden;}
+.analysis-bar-segments{display:flex;height:18px;}
+.analysis-actual{background:var(--accent);}
+.analysis-estimate{background:repeating-linear-gradient(135deg,var(--text) 0 2px,var(--surface-2) 2px 5px);}

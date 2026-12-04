@@ -144,9 +144,7 @@ export function auditHistory(data){
 const unknown=(at,reason)=>({at,coverage:'unknown',reason,counts:null,total:null});
 // A known initial checkpoint is only created on an empty domain. No inferred zero
 // before it; a gap is never automatically closed by a later event.
-export function backlogAt(data,at){
- if(!isInstant(at))throw Error('Ongeldig UTC-meetmoment.');
- if(!auditHistory(data).valid)return unknown(at,'projectionMismatch');
+function backlogAtAudited(data,at,ci,conflicts,types){
  const boundary=data.historyCheckpoints.filter(c=>c.recordedAt<=at);
  const rebases=boundary.filter(c=>c.reason==='restore'&&c.coverage==='known').sort((a,b)=>compareId(b.recordedAt,a.recordedAt)||compareId(a.id,b.id));
  const starts=boundary.filter(c=>c.reason==='initial'&&c.coverage==='known');
@@ -163,34 +161,44 @@ export function backlogAt(data,at){
   // Never claim that it was included in this observed baseline.
   if(data.events.some(e=>!COLLECTION_EVENT_KINDS.includes(e.kind)&&!SERVICE_EVENT_KINDS.includes(e.kind)&&e.id!==evidence.id&&e.recordedAt<=start.recordedAt&&!covered.has(e.id)))return unknown(at,'checkpointIncomplete');
  }
- const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
  const included=data.events.filter(e=>e.aggregateId!==null&&!COLLECTION_EVENT_KINDS.includes(e.kind)&&!SERVICE_EVENT_KINDS.includes(e.kind)&&e.recordedAt<=at);
  const ids=new Set(included.map(e=>e.id));
  // Clock inversion: a recorded event cannot be placed before a causal predecessor.
  if(included.some(e=>e.parentEventIds.some(id=>!ids.has(id))))return unknown(at,'causalTimeAmbiguity');
  const groups=group(included,e=>e.aggregateId),counts=Object.fromEntries(TITLE_STATUSES.map(s=>[s,0]));
+ const byType=Object.fromEntries(['movie','series'].map(type=>[type,Object.fromEntries(TITLE_STATUSES.map(s=>[s,0]))]));
  for(const [id,events] of groups){
   if(!events.some(e=>e.kind==='titleAdded'))return unknown(at,'missingTitleOrigin');
   const p=titleProjection(events,ci,conflicts);
   if(!p.valid||p.status===null)return unknown(at,'historicalConflict');
-  if(p.removedAt===null)counts[p.status]++;
+  if(p.removedAt===null){counts[p.status]++;byType[types.get(id)][p.status]++;}
  }
- return {at,coverage:'known',reason:null,counts,total:Object.values(counts).reduce((a,b)=>a+b,0)};
+ return {at,coverage:'known',reason:null,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),byType};
 }
-export function backlogSeries(data,instants){return instants.map(at=>backlogAt(data,at));}
+// Preserve the existing public projection shape. Batch cuts share one audit;
+// the type breakdown is based on immutable title identity, never current status.
+export function backlogBreakdownSeries(data,instants){
+ if(!Array.isArray(instants)||instants.some(at=>!isInstant(at)))throw Error('Ongeldig UTC-meetmoment.');
+ if(!auditHistory(data).valid)return instants.map(at=>({...unknown(at,'projectionMismatch'),byType:null}));
+ const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c])),types=new Map(data.mediaTitles.map(t=>[t.id,t.type]));
+ return instants.map(at=>{const p=backlogAtAudited(data,at,ci,conflicts,types);return {...p,byType:p.byType??null};});
+}
+export function backlogSeries(data,instants){return backlogBreakdownSeries(data,instants).map(({byType,...p})=>p);}
+export function backlogAt(data,at){return backlogSeries(data,[at])[0];}
 // Calendar date of a precise instant in the chosen analysis zone. A day-only
 // observation remains the recorded calendar day; do not shift by a guessed hour.
 function formatter(zone){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});}
 function instantDay(value,fmt){const p=Object.fromEntries(fmt.formatToParts(new Date(value)).map(x=>[x.type,x.value]));return p.year.padStart(4,'0')+'-'+p.month+'-'+p.day;}
-export function viewingSummary(data,{from,to,zone='Europe/Amsterdam'}){
+export function viewingObservations(data,{from,to,zone='Europe/Amsterdam'}){
  if(!isDay(from)||!isDay(to)||from>to)throw Error('Ongeldige analyseperiode.');
  const fmt=formatter(zone);
- if(!auditHistory(data).valid)return {coverage:'unknown',reason:'projectionMismatch',totals:null};
+ if(!auditHistory(data).valid)return {coverage:'unknown',reason:'projectionMismatch',totals:null,rows:null};
  const duplicateIds=new Set(),otherConflictTitles=new Set(),byId=new Map(data.events.map(e=>[e.id,e]));
  for(const c of data.historyConflicts.filter(c=>c.state==='open')){
   if(c.kind==='duplicateWatch'){for(const id of c.eventIds){const e=byId.get(id);if(e)duplicateIds.add(e.entityId);}}
   else if(c.aggregateId!==null&&c.kind!=='status')otherConflictTitles.add(c.aggregateId);
  }
+ const rows=[];
  const totals={watchCount:0,filmWatches:0,episodeWatches:0,actualMinutes:0,estimatedMinutes:0,unknownDurationCount:0,unknownDateCount:0,ambiguousDateCount:0,excludedConflictCount:0};
  for(const r of data.watchRecords){
   if(r.voided)continue;
@@ -200,6 +208,7 @@ export function viewingSummary(data,{from,to,zone='Europe/Amsterdam'}){
   const day=r.datePrecision==='instant'?instantDay(r.effectiveAt,fmt):r.effectiveAt;
   if(day<from||day>to)continue;
   if(duplicateIds.has(r.id)||otherConflictTitles.has(r.titleId)){totals.excludedConflictCount++;continue;}
+  rows.push({record:{...r},day});
   totals.watchCount++;if(r.episodeId===null)totals.filmWatches++;else totals.episodeWatches++;
   if(r.durationSource==='actual')totals.actualMinutes+=r.durationMinutes;
   else if(r.durationSource==='estimate')totals.estimatedMinutes+=r.durationMinutes;
@@ -207,5 +216,6 @@ export function viewingSummary(data,{from,to,zone='Europe/Amsterdam'}){
  }
  // These are sums of observed, eligible records, never an assertion of complete
  // viewing coverage. Unknown dates may belong to any requested period.
- return {coverage:'observedOnly',reason:null,totals};
+ return {coverage:'observedOnly',reason:null,totals,rows};
 }
+export function viewingSummary(data,period){const {rows,...summary}=viewingObservations(data,period);return summary;}

@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.23.0'));
+  assert.ok(names.includes('shell:/films/:0.24.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -402,6 +402,39 @@ try {
   assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),1);
   console.log('PASS: offline manual service registry, film/bulk/episode assignments, historical service filter, archive and restore');
   console.log('PASS: offline series catalog, atomic bulk logging, repeated watch unique progress and encrypted reopen');
+  // A read-only analysis of a real populated encrypted fixture. The explicit
+  // watch correction is in 2026; all undated observations remain unassigned.
+  const beforeAnalysis=await snapshot(),analysisRequests=providerRequests.length;
+  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await page.locator('#analysis-year').fill('2026');
+  await page.getByRole('button',{name:'Toon analyse',exact:true}).click();
+  await page.locator('#analysis-coverage').waitFor();
+  assert.match(await page.locator('#analysis-coverage').textContent(),/2026-01-01.*Europe\/Amsterdam/);
+  const known=await page.locator('#analysis-known-duration').textContent();
+  assert.match(known,/\d+ van \d+ toegewezen kijkmomenten/);
+  await page.getByRole('heading',{name:'Huidige titelbeoordelingen',exact:true}).waitFor();
+  assert.ok(await page.locator('.analysis-table tbody tr').count()>0);
+  assert.equal(await page.locator('svg[aria-label^="Backlogstand"]').count(),1);
+  assert.ok(await page.locator('.analysis-bar-row').count()>0);
+  const chart=page.locator('.pwa-chart').first();
+  await chart.getByRole('button',{name:'Grafiek vergroten'}).click();
+  await chart.locator('dialog[open]').waitFor();
+  await chart.getByRole('button',{name:'Sluiten',exact:true}).click();
+  assert.equal(await chart.locator('dialog[open]').count(),0);
+  await page.setViewportSize({width:320,height:640});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await page.locator('#analysis-year').fill('2025');
+  await page.getByRole('button',{name:'Toon analyse',exact:true}).click();
+  assert.match(await page.locator('#analysis-coverage').textContent(),/2025-01-01 t\/m 2025-12-31/);
+  assert.match(await page.locator('#analysis-results').textContent(),/Geen bewezen beginstand/);
+  assert.deepEqual(await snapshot(),beforeAnalysis);
+  assert.equal(providerRequests.length,analysisRequests);
+  // A top-layer chart must also disappear on the Core privacy boundary.
+  await page.locator('.pwa-chart').first().getByRole('button',{name:'Grafiek vergroten'}).click();
+  await page.locator('.pwa-chart dialog[open]').waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await page.waitForFunction(()=>!document.querySelector('.pwa-chart dialog[open]'));
+  console.log('PASS: read-only annual analysis, historical gaps, monthly tables, narrow layout, chart modal and privacy cleanup');
   console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);
   console.log('PASS: foundation setup, identity, navigation, theme, lock and offline reopen');

@@ -1,4 +1,7 @@
 # Changelog
+## 0.24.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Fase 6 parallel geautoriseerd, fase 5 formeel open. Read-only statistische basis op gecontroleerde historische projecties, maandelijkse film-/serie-backlogstanden, geobserveerde werkelijke/geschatte kijktijd, expliciete dekking/uitsluitingen, uitsplitsingen naar diensten/genres/series/seizoenen/rondes, actuele titelratings met 0 versus onbekend. Analysejaar, lokale grafieken, toegankelijke tabellen en privacygebonden vergroting. Schema/Core/CSP onveranderd; onafhankelijke CI vereist.
+
 ## 0.23.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Afzonderlijk, expliciet geopend fictief metadata-voorbeeld: zoekresultaten/matchreden, film- en seriedetails, seizoenen, afleveringen, posterreferentie, regionale aanbodstatus, lege resultaten en gesimuleerde storing. Alleen lokaal transport en fictieve vaste gegevens; geen kluis-/devicewrites, externe netwerkverzoeken, beeldfetch of live activering. Sessieabort, navigatie, sluiting en verval wissen voorbeeld. Core en schema ongewijzigd; CI vereist.
 

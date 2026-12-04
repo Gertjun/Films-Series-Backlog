@@ -1,6 +1,7 @@
 import { h } from './core/dom.js';
 import { card, emptyState } from './core/ui.js';
 import { APP } from './config.js';
+import { renderAnalysis } from './screens/analysis.js';
 import { renderMetadataPreview } from './screens/metadata-preview.js';
 import { renderLibrary,captureLibraryState } from './screens/library.js';
 import { SCHEMA, initialData, migrate, merge, getMutationTimestamp } from './data/foundation.js';
@@ -34,10 +35,10 @@ export const app = {
   render(root,ctx) {
     if (ctx.screen === 'library') { renderLibrary(root,ctx); return; }
     const libraryState=captureLibraryState(root);
+    if(ctx.screen==='analysis'){renderAnalysis(root,ctx);if(libraryState)root.append(libraryState);return;}
     const texts = {
       library: ['Nog geen titels','Films en series toevoegen wordt beschikbaar na de volgende ontwikkelfasen.'],
       history: ['Nog geen kijkgeschiedenis','Kijkregistratie wordt pas na het gevalideerde gegevensmodel beschikbaar.'],
-      analysis: ['Nog geen analysegegevens','Historische analyses volgen zodra betrouwbare kijkgegevens beschikbaar zijn.'],
     };
     if (ctx.screen === 'overview') {
       root.replaceChildren(
