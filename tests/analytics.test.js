@@ -74,7 +74,7 @@ test('service and current genres, series/season/round groups, 0 rating and null 
  const s=fixture();s.cmd('initializeHistory');const service=s.cmd('addService',{name:'Fixture',region:'NL',subscription:true});
  const m=s.cmd('addTitle',{mediaType:'movie',title:'Film'}),t=s.cmd('addTitle',{mediaType:'series',title:'Serie'});
  s.cmd('editTitle',{titleId:m,genres:['Drama','Mysterie']});s.cmd('editTitle',{titleId:t,genres:['drama']});
- const c=s.cmd('startCycle',{titleId:m}),sc=s.cmd('startCycle',{titleId:t}),season=s.cmd('addSeason',{titleId:t,number:1,special:false}),ep=s.cmd('addEpisode',{titleId:t,seasonId:season,number:1});
+ const c=s.cmd('startCycle',{titleId:m}),sc=s.cmd('startCycle',{titleId:t}),season=s.cmd('addSeason',{titleId:t,number:1,special:false}),ep=s.cmd('addEpisode',{seasonId:season,number:1});
  dayWatch(s,c,'2026-02-01',{serviceId:service,durationMinutes:80,durationSource:'actual'});
  dayWatch(s,sc,'2026-02-02',{episodeId:ep,durationMinutes:40,durationSource:'estimate'});
  dayWatch(s,sc,'2026-02-03',{episodeId:ep});

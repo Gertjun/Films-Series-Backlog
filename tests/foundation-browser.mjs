@@ -404,6 +404,13 @@ try {
   console.log('PASS: offline series catalog, atomic bulk logging, repeated watch unique progress and encrypted reopen');
   // A read-only analysis of a real populated encrypted fixture. The explicit
   // watch correction is in 2026; all undated observations remain unassigned.
+  await page.evaluate(async()=>{
+    const v=await import('./js/core/vault.js'),{applyCommand}=await import('./js/domain/mutations.js');
+    const a=applyCommand(v.getData(),{type:'addTitle',mediaType:'movie',title:'Analysis reference fixture'});
+    const b=applyCommand(a.data,{type:'startCycle',titleId:a.entityId});
+    const c=applyCommand(b.data,{type:'recordWatch',cycleId:b.entityId,effectiveAt:'2001-02-01T10:00:00.000Z',datePrecision:'instant',durationMinutes:123,durationSource:'actual'});
+    await v.setData(c.data);await v.flush();
+  });
   const beforeAnalysis=await snapshot(),analysisRequests=providerRequests.length;
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
   await page.locator('#analysis-year').fill('2026');
@@ -423,10 +430,13 @@ try {
   assert.equal(await chart.locator('dialog[open]').count(),0);
   await page.setViewportSize({width:320,height:640});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
-  await page.locator('#analysis-year').fill('2025');
+  await page.locator('#analysis-year').fill('2001');
   await page.getByRole('button',{name:'Toon analyse',exact:true}).click();
-  assert.match(await page.locator('#analysis-coverage').textContent(),/2025-01-01 t\/m 2025-12-31/);
+  assert.match(await page.locator('#analysis-coverage').textContent(),/2001-01-01 t\/m 2001-12-31/);
   assert.match(await page.locator('#analysis-results').textContent(),/Geen bewezen beginstand/);
+  assert.equal(await page.locator('#analysis-known-duration').textContent(),'1 van 1 toegewezen kijkmomenten met bekende duur.');
+  assert.equal(await page.locator('.analysis-bar-row').filter({hasText:'123 min'}).count(),1);
+  assert.ok(await page.locator('.analysis-bar-row').filter({hasText:'123 min'}).locator('.analysis-actual').evaluate(el=>el.getBoundingClientRect().width>0));
   assert.deepEqual(await snapshot(),beforeAnalysis);
   assert.equal(providerRequests.length,analysisRequests);
   // A top-layer chart must also disappear on the Core privacy boundary.

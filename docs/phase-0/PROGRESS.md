@@ -57,3 +57,5 @@ D17 expliciet geaccepteerd door opdrachtgever. Core D31 kandidaat `254b72dab9daf
 0.23.0 CI #33: 185/185 Node; eerste browserproef rood door fout bij het renderen van zoekresultaten. Lokale DOM-arrayafhandeling gecorrigeerd, nieuwe CI open; geen acceptatieclaim.
 
 0.23.0 formeel geaccepteerd op 08bbb30d9424dfda0b99bfc1fbaee44e506a5379, [CI #34](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47342059449), 185/185 Node en beide Chromiumstappen. Expliciete parallelle start fase 6, fase 5 blijft formeel open en licentiepoort gesloten. 0.24.0 statistische basis en eerste analyses kandidaat, CI open. WP6.1 ter technische validatie, WP6.2–6.5 gedeeltelijk; nog geen nieuwe volledige WP geclaimd tot groen bewijs. 25/48 technisch en formeel (56% gewogen) vóór CI. Geen merge/publicatie.
+
+0.24.0 CI #35: 192/193 Node, nieuwe referentiefixture met extra titleId bij addEpisode gecorrigeerd; extra browserreferentie 123 min/2001, nieuwe CI open.
