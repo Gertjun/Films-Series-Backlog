@@ -1,4 +1,5 @@
-import { validatePayload, reconcilePayload } from './data/foundation.js';
+import { reconcilePayload } from './data/foundation.js';
+import { validateVaultPayload } from './data/vault-validation.js';
 
 // =============================================================
 //  Films & Series Backlog — app-configuratie
@@ -8,9 +9,9 @@ export const APP = {
 
   // Semver. Bij ELKE release ook VERSION in sw.js gelijk ophogen,
   // anders krijgen geïnstalleerde apps de update niet.
-  version: '0.6.0',
+  version: '0.7.0',
   syncDetails: true,
-  validatePayload,
+  validatePayload: validateVaultPayload,
   reconcilePayload,
   coreVersion: '1.7.0',
 

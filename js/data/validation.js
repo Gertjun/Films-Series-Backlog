@@ -52,8 +52,7 @@ function eventPayload(kind,p){
  case 'watchRecorded':case 'watchCorrected':return exact(p,['durationMinutes','durationSource','serviceId','episodeId'])&&runtime(p.durationMinutes)&&one(p.durationSource,['actual','estimate','unknown'])&&((p.durationSource==='unknown')===(p.durationMinutes===null))&&nullable(p.serviceId,isUuid)&&nullable(p.episodeId,isUuid);
  case 'watchVoided':return exact(p,['targetEventId'])&&isUuid(p.targetEventId);
  case 'availabilitySetChanged':return exact(p,['knownAiredRegularEpisodes','complete'])&&nullable(p.knownAiredRegularEpisodes,v=>int(v))&&typeof p.complete==='boolean'&&(!p.complete||p.knownAiredRegularEpisodes!==null);
- case 'dataImported':return exact(p,['checkpointId'])&&isUuid(p.checkpointId);
- case 'historyCheckpointCreated':return exact(p,['checkpointId'])&&isUuid(p.checkpointId);
+ case 'dataImported':case 'historyCheckpointCreated':return exact(p,['checkpointId','coverage','reason'])&&isUuid(p.checkpointId)&&one(p.coverage,['known','unknown'])&&one(p.reason,['initial','import','restore','gap']);
  case 'conflictResolved':return exact(p,['conflictId','chosenEventId'])&&isUuid(p.conflictId)&&isUuid(p.chosenEventId);
  default:return false;
  }

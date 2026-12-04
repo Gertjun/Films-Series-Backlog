@@ -1,7 +1,8 @@
 // Read-only historical projection. Structural validity is necessary, not sufficient.
 import {validatePayload} from '../data/validation.js';
 import {TITLE_STATUSES,isInstant,isDay} from '../data/schema.js';
-import {causalIndex,equal,compareId} from './causality.js';
+import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
+import {detectDuplicateWatches} from './duplicate-watches.js';
 const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
 const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
 const watchValue=e=>({...pick(e,['effectiveAt','datePrecision','timeZone']),...pick(e.payload,['durationMinutes','durationSource','serviceId'])});
@@ -55,7 +56,24 @@ export function auditHistory(data){
   const explicit=p.status===null&&open.some(c=>equal([...c.eventIds].sort(compareId),p.statusHeads))&&p.statuses?.includes(t.status);
   if(!p.valid||(!explicit&&p.status!==t.status)||p.priority!==t.priority||p.removedAt!==t.removedAt||(p.status!==null&&open.length))bad('titleProjection',t.id);
  }
+ // Do not trust a missing or forged duplicate marker to authorize counting.
+ for(const expected of detectDuplicateWatches(data,ci)){
+  if(!equal(conflicts.get(expected.id),expected))bad('duplicateEvidence',expected.id);
+ }
+ for(const c of data.historyConflicts){
+  if(c.kind==='status'){
+   const es=c.eventIds.map(id=>ci.index.get(id));
+   if(c.id!==conflictIdentity('status',c.aggregateId,c.eventIds)||es.length<2||es.some(e=>!e||e.aggregateId!==c.aggregateId||!['titleAdded','statusChanged'].includes(e.kind))||same(es.map(e=>statusValue(e,ci)))||es.some(e=>es.some(f=>e.id!==f.id&&ci.precedes(e.id,f.id))))bad('statusConflictEvidence',c.id);
+  }
+  // Other conflict types are not yet resolvable; rejecting unknown resolution
+  // semantics is safer than accepting a forged resolution.
+  if(c.kind!=='status'&&c.state==='resolved')bad('unsupportedResolution',c.id);
+ }
  for(const r of data.watchRecords){
+  const events=(byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind));
+  const recorded=events.find(e=>e.kind==='watchRecorded'),cycleEvents=(byEntity.get(r.cycleId)??[]).filter(e=>cycleKinds.includes(e.kind));
+  const started=cycleEvents.find(e=>e.kind==='watchCycleStarted');
+  if(!recorded||!started||!ci.precedes(started.id,recorded.id)||cycleEvents.some(e=>e.kind==='watchCycleCompleted'&&ci.precedes(e.id,recorded.id)))bad('watchCycleEvidence',r.id);
   const p=watchProjection((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)),ci);
   if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);
  }
@@ -69,7 +87,7 @@ export function auditHistory(data){
  }
  for(const c of data.historyCheckpoints){
   const es=data.events.filter(e=>['historyCheckpointCreated','dataImported'].includes(e.kind)&&e.payload.checkpointId===c.id);
-  if(es.length!==1||es[0].recordedAt!==c.recordedAt)bad('checkpointEvidence',c.id);
+  if(es.length!==1||es[0].recordedAt!==c.recordedAt||es[0].payload.coverage!==c.coverage||es[0].payload.reason!==c.reason)bad('checkpointEvidence',c.id);
  }
  return {valid:issues.length===0,issues:issues.sort((a,b)=>compareId(a.code,b.code)||compareId(a.id??'',b.id??''))};
 }

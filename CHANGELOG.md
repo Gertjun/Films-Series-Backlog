@@ -1,4 +1,7 @@
 # Changelog
+## 0.7.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Verplichte historie-audit aan de echte Core-kluisgrens, checkpointbewijs, herberekende dubbele kijkconflicten, causale rondecontrole en integrale herstel-/syncproeven. Afwijkend restore blijft geweigerd totdat herstelbetekenis expliciet is vastgesteld.
+
 ## 0.6.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Onafhankelijke historie-audit, expliciet leeg startcheckpoint en gatmarkering, backlogprojectie met onbekende perioden, geobserveerde kijktijd met datumprecisie, DST, correcties en uitsluiting van mogelijke duplicaten.
 

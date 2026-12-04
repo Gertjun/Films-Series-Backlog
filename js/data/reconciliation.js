@@ -1,5 +1,6 @@
 import {COLLECTIONS,emptyDomain} from './schema.js';
 import {validatePayload} from './validation.js';
+import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 import {canonical,equal,compareId,causalIndex,conflictIdentity} from '../history/causality.js';
 export class ReconciliationConflict extends Error {
  constructor(code){super('Synchronisatieconflict: '+code+'. Gegevens niet vervangen.');this.name='ReconciliationConflict';this.code=code;}
@@ -87,22 +88,10 @@ function mergeRecord(key,a,b,ctx){
  return out;
 }
 function duplicateWatches(out,cu){
- const groups=new Map();
- for(const r of out.watchRecords.filter(r=>!r.voided)){
-  const key=JSON.stringify([r.cycleId,r.episodeId,r.datePrecision,r.effectiveAt,r.timeZone]);
-  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);
- }
- for(const records of groups.values()){
-  if(records.length<2)continue;
-  const ids=new Set(records.map(r=>r.id));
-  const events=out.events.filter(e=>e.kind==='watchRecorded'&&ids.has(e.entityId));
-  // Sequential, deliberate repeated viewing is not a concurrent duplicate.
-  const candidates=events.filter(e=>events.some(f=>e.id!==f.id&&!cu.precedes(e.id,f.id)&&!cu.precedes(f.id,e.id)));
-  if(candidates.length<2)continue;
-  const eventIds=candidates.map(e=>e.id).sort(compareId),aggregateId=records[0].titleId,id=conflictIdentity('duplicateWatch',aggregateId,eventIds),time=Math.max(...candidates.map(e=>e.createdAt));
-  const existing=out.historyConflicts.find(c=>c.id===id);
-  if(!existing)out.historyConflicts.push({id,createdAt:time,updatedAt:time,kind:'duplicateWatch',aggregateId,eventIds,state:'open',resolutionEventId:null});
-  else if(existing.kind!=='duplicateWatch'||!equal(existing.eventIds,eventIds)||existing.aggregateId!==aggregateId)fail('conflictIdentity');
+ for(const next of detectDuplicateWatches(out,cu)){
+  const existing=out.historyConflicts.find(c=>c.id===next.id);
+  if(!existing)out.historyConflicts.push(next);
+  else if(!equal(existing,next))fail('conflictIdentity');
  }
 }
 export function mergeDomain(a,b){

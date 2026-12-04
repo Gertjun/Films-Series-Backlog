@@ -9,3 +9,5 @@ WP2.1/2.2 technisch groen 57/57; WP2.3 kandidaat v0.4.0, CI open. 11/48 technisc
 WP2.3 technisch groen 66/66. WP2.4 kandidaat 0.5.0; CI open. 12/48 technisch, 9/48 formeel, 16% gewogen formeel.
 
 WP2.4 technisch groen 80/80. WP2.5 kandidaat 0.6.0; CI open. 13/48 technisch, 9/48 formeel, 16% gewogen formeel.
+
+WP2.5 technisch groen 90/90. WP2.6a kandidaat 0.7.0; verplichte historievalidatie en herstelproeven, CI open. 14/48 technisch, 9/48 formeel, 16% gewogen formeel. Fase 2 nog niet geaccepteerd.

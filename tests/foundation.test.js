@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialData, migrate, merge, validatePayload, getMutationTimestamp, reconcilePayload, SCHEMA, APP_ID } from '../js/data/foundation.js';
 import { APP } from '../js/config.js';
+import { validateVaultPayload } from '../js/data/vault-validation.js';
 import { readFile } from 'node:fs/promises';
 
 test('strict app identity and empty foundation',()=>{
@@ -26,7 +27,7 @@ test('app identity, manifest and worker are aligned',async()=>{
   assert.equal(APP.storagePrefix,APP_ID);
   assert.equal(APP.defaultDataPath,APP_ID+'/vault.json');
   assert.equal(APP.coreVersion,'1.7.0');
-  assert.equal(APP.validatePayload,validatePayload);
+  assert.equal(APP.validatePayload,validateVaultPayload);
   assert.equal(APP.reconcilePayload,reconcilePayload);
   const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
   const worker=await readFile(new URL('../sw.js',import.meta.url),'utf8');
