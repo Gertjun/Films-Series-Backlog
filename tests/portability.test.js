@@ -28,7 +28,7 @@ test('lossless personal JSON roundtrip covers all collections, Unicode, zero rat
 });
 test('portable file excludes live sync ledger and cannot bring one into destination',()=>{
  const d=rich(),id='30000000-0000-4000-8000-999999999999';
- d.__pwaSync={version:1,devices:{[id]:{createdAt:now,lastSeenAt:now,acknowledged:[]}},deletions:{}};
+ d.__pwaSync={version:1,devices:{[id]:{createdAt:now,lastSeenAt:now,acknowledged:{}}},deletions:{}};
  assert.ok(validateVaultPayload(d));
  const source=decodePortable(encode(d)).payload;assert.equal(Object.hasOwn(source,'__pwaSync'),false);
  const p=planPortableImport(d,source);assert.deepEqual(p.data.__pwaSync,d.__pwaSync);assert.equal(p.unchanged,true);

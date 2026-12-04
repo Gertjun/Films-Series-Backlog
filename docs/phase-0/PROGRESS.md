@@ -63,3 +63,5 @@ D17 expliciet geaccepteerd door opdrachtgever. Core D31 kandidaat `254b72dab9daf
 WP6.1/0.24.0 formeel geaccepteerd op 44558bea0f8f0ca912e2e65bed4e3b83fffc1ea9, [CI #36](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47344017869) 193/193 Node en beide Chromiumstappen. 26/48 volledig technisch en formeel (58% gewogen). 0.25.0 WP6.2–6.5 kandidaat, CI open: brutostromen/leeftijd, kijkgedrag, rondescores, jaarvergelijking, dashboard en geschiedenis. Geen nieuw volledig WP geclaimd vóór CI. Fase 5 formeel open, licentiepoort gesloten, fase 7 niet gestart. Geen appmerge/publicatie.
 
 Fase 6/0.25.0 formeel geaccepteerd op b4622431c39f417dce198b360fa52ee97d50214e, [CI #37](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47345789418) 202/202 Node en beide Chromiumstappen. 30/48 volledig technisch en formeel (66% gewogen). Fase 7 parallel geautoriseerd, 0.26.0 WP7.1 en JSON-deel WP7.3 kandidaat, CI open. CSV en integrale portabiliteit open. Fase 5 formeel open, licentiepoort gesloten, geen appmerge/publicatie.
+
+0.26.0 CI #38: 210/211 Node, synthetische ledgerfixture acknowledged gecorrigeerd conform schema, nieuwe CI open.
