@@ -71,3 +71,19 @@ test('bounded snapshot equality preserves canonical identical merge and immutabl
  const remote=remoteFixture(d);
  assert.ok(equal(merge(d,remote),merge(remote,d)));
 });
+
+test('positive JSON equality fast path preserves canonical equality and fallback semantics',()=>{
+ const old=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+ const cases=[
+  [{a:1,b:[null,{z:0,x:'value'}]},{b:[null,{x:'value',z:-0}],a:1}],
+  [{a:[1,2]},{a:[2,1]}],[{a:null},{a:0}],[{a:true},{a:1}],
+  [{a:undefined},{}],[[undefined],[null]],[[,1],[null,1]],
+  [NaN,null],[new Date(0),{}],[{x:1},{y:1}],
+  [Object.assign(Object.create(null),{a:1}),{a:1}],
+  [Object.defineProperty({a:1},'hidden',{value:2}),{a:1}],
+  [JSON.parse('{"__proto__":{"id":1},"a":2}'),JSON.parse('{"a":2,"__proto__":{"id":1}}')]
+ ];
+ const d=performanceFixture('small'),r=remoteFixture(d);
+ cases.push([d,structuredClone(d)],[d,r]);
+ for(const [a,b] of cases){assert.equal(equal(a,b),old(a,b));assert.equal(equal(b,a),old(b,a));}
+});

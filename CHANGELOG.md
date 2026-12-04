@@ -1,4 +1,7 @@
 # Changelog
+## 0.32.0 – ontwikkelkandidaat (niet gepubliceerd)
+- CI #46 functionele regressies groen, performance vier timeouts. Positieve structurele JSON-gelijkheid zonder canonical-kopieën, met oorspronkelijke fallback; geen gewijzigde conflictregels. Benchmark vermijdt dubbele hashing van dezelfde output en vaste referentie, behoudt drie echte samples, onafhankelijke audit, uploaded-decrypt digest en 45s deadline. WP8.2/8.4 afzonderlijk ter acceptatie op 0.31.0. D33 en volledige capaciteit open; geen Core-, schema- of providerwijziging.
+
 ## 0.31.0 – ontwikkelkandidaat (niet gepubliceerd)
 - CI #45: 13/13 gepaarde digests gelijk, vier alleen kandidaat voltooid, vier beide timeout; kleine mock sync +21,3%. Verwijder dubbele structurele validatie aan de app-vaultgrens (volledige audit blijft), vergelijk gevalideerde gesorteerde snapshots per record zonder twee volledige canonical JSON-strings, meetdiagnostiek bij timeouts zonder wijziging deadline, schaal of bewijs. Aangescherpte legacy quota-write/flush-karakterisatie; correcte quotadiagnose en capaciteit open tot officiële D33. Geen Core-, schema- of providerwijziging; nieuwe CI vereist.
 
