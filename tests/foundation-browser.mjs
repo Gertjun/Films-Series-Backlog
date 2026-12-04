@@ -57,7 +57,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.15.0'));
+  assert.ok(names.includes('shell:/films/:0.16.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);
@@ -124,6 +124,18 @@ try {
   await page.locator('#film-collection-existing [name=collectionId]').selectOption(collectionId);
   await page.locator('#film-collection-existing [type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collectionMembers[0].active===true);
+  await page.locator('#collection-manager summary').click();
+  const managed=page.locator('[data-collection-id="'+collectionId+'"]');
+  await managed.locator('[name=name]').fill('Renamed synthetic collection');
+  await managed.getByRole('button',{name:'Naam opslaan'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].name==='Renamed synthetic collection');
+  await managed.getByRole('button',{name:'Collectie archiveren'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].archived===true);
+  assert.equal(await page.locator('#film-filters [name=collection] option[value="'+collectionId+'"]').count(),0);
+  assert.ok(await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).count());
+  assert.equal(await page.locator('#film-collection-existing option[value="'+collectionId+'"]').count(),0);
+  await managed.getByRole('button',{name:'Collectie herstellen'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].archived===false);
   await page.locator('#film-filters [name=collection]').selectOption(collectionId);
   await page.locator('#film-filters [name=genre]').selectOption('genre:drama');
   await page.locator('#film-filters [name=year]').selectOption('2020');
@@ -146,8 +158,8 @@ try {
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt===null));
   await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
   await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
-  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null).score,cycleRating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId!==null).score,corrected:d.watchRecords.some(r=>r.titleId===t.id&&r.durationMinutes===91&&r.effectiveAt==='2026-11-30'),membership:d.collectionMembers.some(m=>m.titleId===t.id&&m.active===true),metadata:t.runtimeMinutes===96&&t.releaseYear===2020&&t.alternativeTitles[0]==='Alternate offline fixture'};});
-  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0,cycleRating:8.5,corrected:true,membership:true,metadata:true});
+  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null).score,cycleRating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId!==null).score,corrected:d.watchRecords.some(r=>r.titleId===t.id&&r.durationMinutes===91&&r.effectiveAt==='2026-11-30'),membership:d.collectionMembers.some(m=>m.titleId===t.id&&m.active===true),collectionRestored:d.collections.some(c=>c.name==='Renamed synthetic collection'&&c.archived===false),metadata:t.runtimeMinutes===96&&t.releaseYear===2020&&t.alternativeTitles[0]==='Alternate offline fixture'};});
+  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0,cycleRating:8.5,corrected:true,membership:true,collectionRestored:true,metadata:true});
   console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);
   console.log('PASS: foundation setup, identity, navigation, theme, lock and offline reopen');

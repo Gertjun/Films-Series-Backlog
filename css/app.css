@@ -27,3 +27,7 @@
 .film-membership {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
 .film-filters .field {min-width:0;}
 .film-filters select {max-width:100%;}
+
+/* Collection lifecycle controls remain in the encrypted session's DOM. */
+#collection-manager > summary {cursor:pointer;font-weight:600;}
+.collection-management-row {border-top:1px solid var(--border);padding:12px 0;overflow-wrap:anywhere;}

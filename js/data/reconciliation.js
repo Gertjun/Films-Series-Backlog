@@ -77,7 +77,37 @@ function mergeMembership(a,b,ctx){
  if(heads.some(e=>e.payload.active!==active))fail('concurrentMembership');
  return {...stable(a),updatedAt:Math.max(a.updatedAt,b.updatedAt),active};
 }
+function mergeCollection(a,b,ctx){
+ if(a.createdAt!==b.createdAt)fail('recordIdentity');
+ const events=(es,kinds)=>es.filter(e=>e.aggregateId===a.id&&kinds.includes(e.kind));
+ const creation=es=>events(es,['collectionCreated']).map(e=>e.id);
+ if(!equal(creation(ctx.a.events),creation(ctx.b.events)))fail('collectionOrigin');
+ const names=['collectionCreated','collectionRenamed'];
+ const left=ctx.ca.maxima(events(ctx.a.events,names)),right=ctx.cb.maxima(events(ctx.b.events,names));
+ const all=ctx.cu.maxima(events(ctx.out.events,names));
+ let name=a.name;
+ if(a.name!==b.name){
+  const l=all.length>0&&all.every(e=>left.some(p=>p.id===e.id)),r=all.length>0&&all.every(e=>right.some(p=>p.id===e.id));
+  if(l===r)fail('concurrentCollectionName');
+  // A legacy name with no marker is a baseline observation, not an invented event.
+  if(!(l?left:right).some(e=>e.kind==='collectionRenamed'))fail('missingCollectionNameEvidence');
+  name=l?a.name:b.name;
+ }
+ const status=es=>events(es,['collectionArchiveChanged']);
+ for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]]){
+  const heads=ci.maxima(status(source.events));
+  if(heads.length?(!Object.hasOwn(record,'archived')||heads.some(e=>e.payload.archived!==record.archived)):Object.hasOwn(record,'archived'))fail('collectionArchiveProjection');
+ }
+ const heads=ctx.cu.maxima(status(ctx.out.events)),out={id:a.id,createdAt:a.createdAt,updatedAt:Math.max(a.updatedAt,b.updatedAt),name};
+ if(heads.length){
+  const archived=heads[0].payload.archived;
+  if(heads.some(e=>e.payload.archived!==archived))fail('concurrentCollectionArchive');
+  out.archived=archived;
+ }
+ return out;
+}
 function mergeRecord(key,a,b,ctx){
+ if(key==='collections')return mergeCollection(a,b,ctx);
  if(equal(a,b))return a;
  if(a.createdAt!==b.createdAt)fail('recordIdentity');
  if(key==='collectionMembers')return mergeMembership(a,b,ctx);

@@ -27,3 +27,5 @@ Fase 3: 0.12.0 CI 47310624778 124/124 Node en film-CRUD browser groen; upgradepr
 Fase 3: 0.13.0 exact ef4f1390dacb06f1bf763cdb6550272a51964957 groen, CI 47311960382, 126/126 Node en twee browserproeven. WP3.1/3.2 technisch gereed; 17/48 technisch, 15/48 formeel, 36,8% technisch en 32% formeel gewogen. 0.14.0 kandidaat voor aanvullende WP3.3–3.5; nieuwe CI open.
 
 Fase 3: 0.14.0 exact 61070f28462f08b4fb1e7fdaf4ac6fdd7d611a11 groen, CI 47313279325, 129/129 Node en twee browserproeven. 0.15.0 kandidaat WP3.3/3.4 met exacte tijdcorrectie en facet-aantallen; CI open. WP3.5 resterend collectiebeheer op collectieniveau, grens fase 5 voor externe provider. Formeel 15/48 en 32%.
+
+Fase 3: 0.15.0 exact f51db1160f8e8880cf190491d197cd1053a53018 groen, CI 47313967032, 131/131 Node, twee browserproeven. 19/48 technisch, 41,6% gewogen technisch, 15/48 formeel, 32% formeel. D15 geaccepteerd; 0.16.0 kandidaat voor resterende WP3.5, CI open.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialData,merge,reconcilePayload} from '../js/data/foundation.js';
 import {applyFilmAction,executeFilmAction,listFilms,matchingFilms,filmFacets} from '../js/domain/films.js';
+import {backlogAt} from '../js/history/projections.js';
 import {applyCommand} from '../js/domain/mutations.js';
 import {validateVaultPayload} from '../js/data/vault-validation.js';
 const at=Date.parse('2026-12-01T10:00:00.000Z');
@@ -85,7 +86,7 @@ test('collection removal and re-add preserve identity and events, old restore ca
  const restored=reconcilePayload(c,b,{operation:'restore'});assert.equal(restored.collectionMembers[0].active,false);assert.ok(validateVaultPayload(restored));
  const d=act(c,{type:'addMovieToCollection',titleId:id,collectionId:collection},3);assert.equal(d.collectionMembers[0].id,member);assert.equal(d.collectionMembers[0].active,true);assert.equal(listFilms(d,{collection}).length,1);assert.equal(merge(c,d).collectionMembers[0].active,true);
  const forged=structuredClone(c);forged.collectionMembers[0].active=true;assert.equal(validateVaultPayload(forged),false);
- const legacy=structuredClone(b);legacy.events.pop();delete legacy.collectionMembers[0].active;assert.ok(validateVaultPayload(legacy));
+ const legacy=structuredClone(b);legacy.events=legacy.events.filter(e=>e.kind!=='collectionCreated'&&e.kind!=='collectionMembershipChanged');delete legacy.collectionMembers[0].active;assert.ok(validateVaultPayload(legacy));
  const removed=act(legacy,{type:'removeMovieFromCollection',titleId:id,collectionId:collection},4);assert.ok(validateVaultPayload(removed));assert.equal(reconcilePayload(removed,legacy,{operation:'restore'}).collectionMembers[0].active,false);
 });
 
@@ -107,4 +108,62 @@ test('exact instant correction preserves precision and never silently downgrades
  const d=act(c.data,action,3);assert.equal(d.watchRecords[0].datePrecision,'instant');assert.equal(d.watchRecords[0].effectiveAt,action.instant);assert.equal(d.watchRecords[0].timeZone,null);
  assert.deepEqual(d.events.slice(0,c.data.events.length),c.data.events);assert.ok(validateVaultPayload(d));
  assert.throws(()=>act(c.data,{...action,instant:undefined,day:'2026-11-29'},4));
+});
+
+test('D15 collection lifecycle preserves identities, films, membership, event prefix and backlog',()=>{
+ const a=add(),b=act(a.data,{type:'addMovieToCollection',titleId:a.entityId,name:'Fixture group'},1),id=b.collections[0].id;
+ const c=act(b,{type:'renameCollection',collectionId:id,name:'Renamed fixture'},2);
+ assert.deepEqual(c.events.at(-1).payload,{});assert.equal(c.events.at(-1).aggregateId,id);
+ assert.equal(JSON.stringify(c.events).includes('Renamed fixture'),false);
+ const d=act(c,{type:'archiveCollection',collectionId:id},3);
+ assert.deepEqual(d.mediaTitles,b.mediaTitles);assert.deepEqual(d.collectionMembers,b.collectionMembers);
+ assert.equal(listFilms(d,{collection:id}).length,0);assert.equal(listFilms(d).length,1);assert.equal(filmFacets(d).collection.has(id),false);
+ assert.throws(()=>act(d,{type:'addMovieToCollection',titleId:a.entityId,collectionId:id}));
+ assert.throws(()=>act(d,{type:'removeMovieFromCollection',titleId:a.entityId,collectionId:id}));
+ assert.throws(()=>act(d,{type:'renameCollection',collectionId:id,name:'Other'}));
+ const restored=act(d,{type:'restoreCollection',collectionId:id},4);
+ assert.equal(restored.collections[0].id,id);assert.equal(restored.collections[0].archived,false);assert.equal(listFilms(restored,{collection:id}).length,1);
+ assert.deepEqual(restored.events.slice(0,d.events.length),d.events);assert.ok(validateVaultPayload(restored));
+ assert.deepEqual(backlogAt(b,new Date(at+10).toISOString()),backlogAt(restored,new Date(at+10).toISOString()));
+ assert.equal(reconcilePayload(d,b,{operation:'restore'}).collections[0].archived,true);
+ assert.equal(merge(restored,d).collections[0].archived,false);
+});
+test('D15 collection concurrency combines independent changes and rejects divergent names and archive heads',()=>{
+ const a=add(),b=act(a.data,{type:'addMovieToCollection',titleId:a.entityId,name:'Fixture group'},1),id=b.collections[0].id;
+ const rename=act(b,{type:'renameCollection',collectionId:id,name:'Renamed fixture'},2);
+ const archive=act(b,{type:'archiveCollection',collectionId:id},3);
+ const joined=merge(rename,archive);
+ assert.deepEqual(joined,merge(archive,rename));assert.equal(joined.collections[0].name,'Renamed fixture');assert.equal(joined.collections[0].archived,true);assert.ok(validateVaultPayload(joined));
+ const other=act(b,{type:'renameCollection',collectionId:id,name:'Different fixture'},4);
+ assert.throws(()=>merge(rename,other),/concurrentCollectionName/);
+ const independentArchive=act(b,{type:'archiveCollection',collectionId:id},5);
+ const restored=act(archive,{type:'restoreCollection',collectionId:id},6);
+ assert.throws(()=>merge(restored,independentArchive),/concurrentCollectionArchive/);
+ assert.equal(merge(archive,independentArchive).collections[0].archived,true);
+});
+test('D15 legacy collection remains observation, explicit rename/archive merge with old snapshot and forged archive rejected',()=>{
+ const a=add(),b=act(a.data,{type:'addMovieToCollection',titleId:a.entityId,name:'Legacy fixture'},1),id=b.collections[0].id;
+ const legacy=structuredClone(b);legacy.events=legacy.events.filter(e=>e.kind!=='collectionCreated');
+ assert.ok(validateVaultPayload(legacy));const renamed=act(legacy,{type:'renameCollection',collectionId:id,name:'New fixture'},2);
+ assert.equal(renamed.events.at(-1).parentEventIds.length,0);assert.equal(merge(legacy,renamed).collections[0].name,'New fixture');
+ const archived=act(renamed,{type:'archiveCollection',collectionId:id},3);
+ assert.equal(reconcilePayload(archived,legacy,{operation:'restore'}).collections[0].archived,true);
+ const forged=structuredClone(archived);forged.collections[0].archived=false;assert.equal(validateVaultPayload(forged),false);
+ const invented=structuredClone(legacy);invented.collections[0].archived=true;assert.equal(validateVaultPayload(invented),false);
+ const wrong=structuredClone(archived);wrong.events.at(-1).aggregateId=a.entityId;assert.equal(validateVaultPayload(wrong),false);
+});
+test('D15 standalone collection starts explicit empty baseline; duplicates incl archived blocked; no-op emits nothing',()=>{
+ const a=applyFilmAction(initialData(),{type:'createCollection',name:'Fixture empty'},{now:at}),id=a.entityId;
+ assert.equal(a.data.historyCheckpoints.length,1);assert.equal(backlogAt(a.data,new Date(at+1).toISOString()).total,0);
+ const b=act(a.data,{type:'archiveCollection',collectionId:id},1);
+ assert.deepEqual(act(b,{type:'archiveCollection',collectionId:id},2),b);
+ assert.throws(()=>act(b,{type:'createCollection',name:'fixture  empty'},3),/bestaat al/);
+ const c=act(b,{type:'restoreCollection',collectionId:id},4),d=add(c,'New film');
+ assert.equal(d.data.historyCheckpoints.length,1);assert.ok(validateVaultPayload(d.data));
+});
+
+test('D15 creation from a legacy empty foundation also records a valid empty baseline',()=>{
+ const legacy={appId:'films-series-backlog',schema:1,stage:'foundation'};
+ const result=applyFilmAction(legacy,{type:'createCollection',name:'Foundation group'},{now:at});
+ assert.ok(validateVaultPayload(result.data));assert.equal(result.data.historyCheckpoints.length,1);assert.equal(result.data.collections.length,1);
 });

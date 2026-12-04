@@ -18,7 +18,7 @@ async function action(ctx,cmd){try{await executeFilmAction(ctx,cmd);ctx.toast('O
 const options=Object.entries(STATUS_LABELS);
 const ratingOptions=[['','Niet beoordeeld'],...Array.from({length:21},(_,i)=>[String(i/2),String(i/2).replace('.',',')])];
 const priorityOptions=Array.from({length:6},(_,i)=>[String(i),String(i)]);
-const collectionOptions=d=>[...d.collections].sort((a,b)=>a.name.localeCompare(b.name,'nl')||a.id.localeCompare(b.id)).map(c=>[c.id,c.name]);
+const collectionOptions=d=>d.collections.filter(c=>c.archived!==true).sort((a,b)=>a.name.localeCompare(b.name,'nl')||a.id.localeCompare(b.id)).map(c=>[c.id,c.name]);
 const textField=(label,name,value,maxlength=500)=>field(label,h('input',{name,value:value??'',maxlength,autocomplete:'off'}));
 const listField=(label,name,values)=>textField(label,name,(values??[]).join('; '),10000);
 const listValues=value=>[...new Map(String(value??'').split(';').map(s=>s.trim()).filter(Boolean).map(s=>[normalizeTitle(s),s])).values()];
@@ -49,7 +49,22 @@ function viewingFields(r={}){
 export function captureLibraryState(root){
  const old=root.querySelector('#film-filters');
  if(!old)return root.querySelector('[data-library-state]');
- return h('div',{hidden:true,dataset:{libraryState:JSON.stringify({filter:formValues(old),selected:root.querySelector('[data-film-detail]')?.dataset.filmDetail,scroll:root.querySelector('#film-list')?.scrollTop??0})}});
+ return h('div',{hidden:true,dataset:{libraryState:JSON.stringify({filter:formValues(old),selected:root.querySelector('[data-film-detail]')?.dataset.filmDetail,scroll:root.querySelector('#film-list')?.scrollTop??0,collectionsOpen:root.querySelector('#collection-manager')?.open??false})}});
+}
+function renderCollectionManager(data,ctx,open,expanded){
+ const create=form('collection-create',[field('Collectienaam',h('input',{name:'name',required:true,maxlength:500,autocomplete:'off'}))],'Collectie aanmaken',v=>executeFilmAction(ctx,{type:'createCollection',name:v.name}),ctx);
+ const entries=[...data.collections].sort((a,b)=>Number(a.archived===true)-Number(b.archived===true)||a.name.localeCompare(b.name,'nl')||a.id.localeCompare(b.id));
+ const rows=entries.map(c=>{
+  const count=data.collectionMembers.filter(m=>m.collectionId===c.id&&m.active!==false).length;
+  return h('section',{class:'stack collection-management-row',dataset:{collectionId:c.id}},
+   h('h3',{},c.name),h('p',{class:'hint'},(c.archived===true?'Gearchiveerd':'Actief')+' · '+count+' gekoppelde titels'),
+   c.archived===true?button('Collectie herstellen',()=>action(ctx,{type:'restoreCollection',collectionId:c.id})):
+   [button('Collectie bekijken',()=>open(c.id)),
+    form('collection-rename-'+c.id,[field('Nieuwe naam',h('input',{name:'name',required:true,maxlength:500,value:c.name}))],'Naam opslaan',v=>executeFilmAction(ctx,{type:'renameCollection',collectionId:c.id,name:v.name}),ctx),
+    button('Collectie archiveren',()=>{if(ctx.confirm('Collectie archiveren? Films, lidmaatschappen en kijkgeschiedenis blijven behouden.'))return action(ctx,{type:'archiveCollection',collectionId:c.id});},'btn btn-danger')]);
+ });
+ return h('details',{id:'collection-manager',class:'stack',open:expanded},h('summary',{},'Collecties beheren'),create,
+  rows.length?rows:h('p',{class:'hint'},'Nog geen collecties.'));
 }
 export function renderLibrary(root,ctx){
  // State exists only in the currently rendered screen, never in localStorage.
@@ -96,7 +111,8 @@ export function renderLibrary(root,ctx){
   }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]));
  }
  filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',renderRows);filters.addEventListener('change',renderRows);
- root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
+ const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
+ root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),card('Collecties',manager),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
 }
 function renderFilmDetail(t,ctx,close){
  const d=ctx.data,conflicts=d.historyConflicts.filter(c=>c.aggregateId===t.id&&c.state==='open'),removed=t.removedAt!==null;
@@ -142,8 +158,8 @@ function renderFilmDetail(t,ctx,close){
    button('Film verwijderen',()=>{if(ctx.confirm('Film uit bibliotheek verwijderen? Kijkgeschiedenis blijft behouden.'))return action(ctx,{type:'removeMovie',titleId:t.id});},'btn btn-danger'));
  }
  const memberships=d.collectionMembers.filter(m=>m.titleId===t.id&&m.active!==false);
- content.push(h('h3',{},'Collecties'),memberships.length?memberships.map(m=>h('div',{class:'film-membership'},h('span',{},d.collections.find(c=>c.id===m.collectionId).name),
-  !removed&&!conflicts.length?button('Uit collectie verwijderen',()=>{if(ctx.confirm('Film uit deze collectie halen? De film en historie blijven behouden.'))return action(ctx,{type:'removeMovieFromCollection',titleId:t.id,collectionId:m.collectionId});},'btn btn-small'):null)):h('p',{class:'hint'},'Geen collecties.'));
+ content.push(h('h3',{},'Collecties'),memberships.length?memberships.map(m=>h('div',{class:'film-membership'},h('span',{},d.collections.find(c=>c.id===m.collectionId).name+(d.collections.find(c=>c.id===m.collectionId).archived===true?' (gearchiveerd)':'')),
+  !removed&&!conflicts.length&&d.collections.find(c=>c.id===m.collectionId).archived!==true?button('Uit collectie verwijderen',()=>{if(ctx.confirm('Film uit deze collectie halen? De film en historie blijven behouden.'))return action(ctx,{type:'removeMovieFromCollection',titleId:t.id,collectionId:m.collectionId});},'btn btn-small'):null)):h('p',{class:'hint'},'Geen collecties.'));
  content.push(h('h3',{},'Kijkmomenten'),watches.length?watches.map(r=>{
   const cycle=d.watchCycles.find(c=>c.id===r.cycleId);
   const editable=!removed&&!conflicts.length&&!r.voided;

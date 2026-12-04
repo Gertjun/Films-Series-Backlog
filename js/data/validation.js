@@ -1,4 +1,4 @@
-import {APP_ID,SCHEMA,COLLECTIONS,TITLE_STATUSES,TITLE_DETAIL_FIELDS,TITLE_METADATA_FIELDS,EVENT_KINDS,isUuid,isTimestamp,isInstant,isDay} from './schema.js';
+import {APP_ID,SCHEMA,COLLECTIONS,TITLE_STATUSES,TITLE_DETAIL_FIELDS,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,EVENT_KINDS,isUuid,isTimestamp,isInstant,isDay} from './schema.js';
 const plain=x=>x!==null&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype;
 const exact=(x,keys)=>plain(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const text=(x,max=500)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
@@ -38,7 +38,7 @@ const specs={
  watchCycles:x=>record(x,['titleId','number','status','startedAt','completedAt'])&&isUuid(x.titleId)&&int(x.number,1)&&one(x.status,['active','completed','abandoned'])&&nullable(x.startedAt,isInstant)&&nullable(x.completedAt,isInstant)&&(x.status==='completed'||x.completedAt===null),
  watchRecords:x=>record(x,['titleId','cycleId','episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId','voided'])&&isUuid(x.titleId)&&isUuid(x.cycleId)&&nullable(x.episodeId,isUuid)&&dateFields(x)&&runtime(x.durationMinutes)&&one(x.durationSource,['actual','estimate','unknown'])&&((x.durationSource==='unknown')===(x.durationMinutes===null))&&nullable(x.serviceId,isUuid)&&typeof x.voided==='boolean',
  ratings:x=>record(x,['titleId','cycleId','score'])&&isUuid(x.titleId)&&nullable(x.cycleId,isUuid)&&score(x.score),
- collections:x=>record(x,['name'])&&text(x.name),
+ collections:x=>record(x,['name',...present(x,['archived'])])&&text(x.name)&&(!Object.hasOwn(x,'archived')||typeof x.archived==='boolean'),
  collectionMembers:x=>record(x,['collectionId','titleId',...present(x,['active'])])&&isUuid(x.collectionId)&&isUuid(x.titleId)&&(!Object.hasOwn(x,'active')||typeof x.active==='boolean'),
  streamingServices:x=>record(x,['name','region','subscription'])&&text(x.name)&&typeof x.region==='string'&&/^[A-Z]{2}$/.test(x.region)&&typeof x.subscription==='boolean',
  events:x=>record(x,['eventVersion','kind','aggregateId','entityId','watchCycleId','parentEventIds','recordedAt','effectiveAt','datePrecision','timeZone','source','payload'])&&immutable(x)&&x.eventVersion===1&&one(x.kind,EVENT_KINDS)&&nullable(x.aggregateId,isUuid)&&nullable(x.entityId,isUuid)&&nullable(x.watchCycleId,isUuid)&&unique(x.parentEventIds,isUuid)&&!x.parentEventIds.includes(x.id)&&isInstant(x.recordedAt)&&Date.parse(x.recordedAt)===x.createdAt&&dateFields(x)&&one(x.source,['manual','import','system'])&&eventPayload(x.kind,x.payload),
@@ -51,6 +51,8 @@ function eventPayload(kind,p){
  switch(kind){
  case 'titleAdded':case 'titleRemoved':case 'titleRestored':case 'watchCycleStarted':case 'watchCycleCompleted':return exact(p,[]);
  case 'titleDetailsChanged':return exact(p,['fields'])&&unique(p.fields,k=>one(k,TITLE_DETAIL_FIELDS))&&p.fields.length>0&&p.fields.every((k,i)=>i===0||p.fields[i-1]<k);
+ case 'collectionCreated':case 'collectionRenamed':return exact(p,[]);
+ case 'collectionArchiveChanged':return exact(p,['archived'])&&typeof p.archived==='boolean';
  case 'collectionMembershipChanged':return exact(p,['active'])&&typeof p.active==='boolean';
  case 'statusChanged':return exact(p,['status'])&&one(p.status,TITLE_STATUSES);
  case 'priorityChanged':return exact(p,['priority'])&&int(p.priority,0,5);
@@ -88,7 +90,8 @@ export function validateDomain(data){
  const children=new Map(),indegree=new Map();
  for(const e of data.events){
   const global=one(e.kind,['dataImported','historyCheckpointCreated']);
-  if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):!title(e.aggregateId))return false;
+  const collectionEvent=COLLECTION_EVENT_KINDS.includes(e.kind);
+  if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):collectionEvent?(!has(I.collections,e.aggregateId)||e.entityId!==e.aggregateId||e.watchCycleId!==null):!title(e.aggregateId))return false;
   if(e.watchCycleId!==null&&!sameCycle(e.watchCycleId,e.aggregateId))return false;
   const k=e.kind,p=e.payload;
   if(one(k,['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;

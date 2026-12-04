@@ -1,6 +1,6 @@
 // Read-only historical projection. Structural validity is necessary, not sufficient.
 import {validatePayload} from '../data/validation.js';
-import {TITLE_STATUSES,TITLE_METADATA_FIELDS,isInstant,isDay} from '../data/schema.js';
+import {TITLE_STATUSES,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
 import {closure,frontier} from './coverage.js';
@@ -97,6 +97,18 @@ export function auditHistory(data){
   const p=cycleProjection((byEntity.get(r.id)??[]).filter(e=>cycleKinds.includes(e.kind)),ci);
   if(!p||!equal(p,pick(r,['status','startedAt','completedAt'])))bad('cycleProjection',r.id);
  }
+ for(const r of data.collections){
+  const events=(byAggregate.get(r.id)??[]).filter(e=>COLLECTION_EVENT_KINDS.includes(e.kind)),origins=events.filter(e=>e.kind==='collectionCreated');
+  if(origins.length>1||origins.length===1&&(origins[0].parentEventIds.length!==0||events.some(e=>e.id!==origins[0].id&&!ci.precedes(origins[0].id,e.id))))bad('collectionOrigin',r.id);
+  const archives=events.filter(e=>e.kind==='collectionArchiveChanged');
+  for(const e of archives){
+   const before=ci.maxima(archives.filter(p=>ci.precedes(p.id,e.id)));
+   // No-op or a restore without earlier archiving is not a transition.
+   if(before.length?before.some(p=>p.payload.archived===e.payload.archived):e.payload.archived!==true)bad('collectionArchiveTransition',e.id);
+  }
+  const heads=ci.maxima(archives);
+  if(heads.length?(!Object.hasOwn(r,'archived')||heads.some(e=>e.payload.archived!==r.archived)):Object.hasOwn(r,'archived'))bad('collectionArchiveProjection',r.id);
+ }
  for(const r of data.collectionMembers){
   const heads=ci.maxima((byEntity.get(r.id)??[]).filter(e=>e.kind==='collectionMembershipChanged'));
   if(heads.length?(!Object.hasOwn(r,'active')||heads.some(e=>e.payload.active!==r.active)):Object.hasOwn(r,'active'))bad('membershipProjection',r.id);
@@ -136,10 +148,10 @@ export function backlogAt(data,at){
   const covered=closure(data.events,evidence.payload.frontierIds);
   // A later merge can introduce an older observation absent from the frontier.
   // Never claim that it was included in this observed baseline.
-  if(data.events.some(e=>e.id!==evidence.id&&e.recordedAt<=start.recordedAt&&!covered.has(e.id)))return unknown(at,'checkpointIncomplete');
+  if(data.events.some(e=>!COLLECTION_EVENT_KINDS.includes(e.kind)&&e.id!==evidence.id&&e.recordedAt<=start.recordedAt&&!covered.has(e.id)))return unknown(at,'checkpointIncomplete');
  }
  const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
- const included=data.events.filter(e=>e.aggregateId!==null&&e.recordedAt<=at);
+ const included=data.events.filter(e=>e.aggregateId!==null&&!COLLECTION_EVENT_KINDS.includes(e.kind)&&e.recordedAt<=at);
  const ids=new Set(included.map(e=>e.id));
  // Clock inversion: a recorded event cannot be placed before a causal predecessor.
  if(included.some(e=>e.parentEventIds.some(id=>!ids.has(id))))return unknown(at,'causalTimeAmbiguity');

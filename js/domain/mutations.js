@@ -159,17 +159,30 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription});entityId=r.id;break;
  }
  case 'addCollection':{
-  check(c,['type','name']);const r=add('collections',{name:c.name});entityId=r.id;break;
+  check(c,['type','name']);const r=add('collections',{name:c.name});entityId=r.id;
+  emit('collectionCreated',r.id,r.id,null,{},atNow);break;
+ }
+ case 'renameCollection':{
+  check(c,['type','collectionId','name']);const r=get('collections',c.collectionId);entityId=r.id;
+  if(r.archived===true)reject();
+  if(r.name===c.name){changed=false;break;}
+  r.name=c.name;touch(r);emit('collectionRenamed',r.id,r.id,null,{},atNow);break;
+ }
+ case 'archiveCollection':case 'restoreCollection':{
+  check(c,['type','collectionId']);const r=get('collections',c.collectionId);entityId=r.id;
+  const archived=c.type==='archiveCollection';
+  if((r.archived===true)===archived){changed=false;break;}
+  r.archived=archived;touch(r);emit('collectionArchiveChanged',r.id,r.id,null,{archived},atNow);break;
  }
  case 'addCollectionMember':{
-  check(c,['type','collectionId','titleId']);title(c.titleId);get('collections',c.collectionId);
+  check(c,['type','collectionId','titleId']);title(c.titleId);if(get('collections',c.collectionId).archived===true)reject();
   const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);
   if(old){entityId=old.id;if(old.active!==false){changed=false;break;}old.active=true;touch(old);}
   else entityId=add('collectionMembers',{collectionId:c.collectionId,titleId:c.titleId,active:true}).id;
   emit('collectionMembershipChanged',c.titleId,entityId,null,{active:true},atNow);break;
  }
  case 'removeCollectionMember':{
-  check(c,['type','collectionId','titleId']);title(c.titleId);get('collections',c.collectionId);
+  check(c,['type','collectionId','titleId']);title(c.titleId);if(get('collections',c.collectionId).archived===true)reject();
   const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);if(!old)reject();
   entityId=old.id;if(old.active===false){changed=false;break;}old.active=false;touch(old);
   emit('collectionMembershipChanged',c.titleId,entityId,null,{active:false},atNow);break;

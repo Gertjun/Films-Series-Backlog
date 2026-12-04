@@ -9,7 +9,8 @@ export function matchingFilms(data,title,except=null){const needle=normalizeTitl
 export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title',priority='all',rating='all',collection='all',genre='all',year='all'}={}){
  const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
- const members=new Set(data.collectionMembers.filter(m=>m.collectionId===collection&&m.active!==false).map(m=>m.titleId));
+ const activeCollections=new Set(data.collections.filter(c=>c.archived!==true).map(c=>c.id));
+ const members=new Set(data.collectionMembers.filter(m=>activeCollections.has(m.collectionId)&&m.collectionId===collection&&m.active!==false).map(m=>m.titleId));
  const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||names(t).some(n=>n.includes(needle)))&&(genre==='all'||(genre==='unknown'?!(t.genres?.length):t.genres?.some(g=>'genre:'+normalizeTitle(g)===genre)))&&(year==='all'||(year==='unknown'?releaseYear(t)===null:releaseYear(t)===Number(year)))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'?ratings.get(t.id)==null:rating.startsWith('score:')&&ratings.get(t.id)===Number(rating.slice(6))))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
  const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl',{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);
  return rows.sort((a,b)=>sort==='priority'?b.priority-a.priority||titleOrder(a,b):sort==='newest'?b.createdAt-a.createdAt||titleOrder(a,b):sort==='rating'?(ratings.get(b.id)??-1)-(ratings.get(a.id)??-1)||titleOrder(a,b):sort==='year'?(releaseYear(b)??-1)-(releaseYear(a)??-1)||titleOrder(a,b):sort==='runtime'?(a.runtimeMinutes??Infinity)-(b.runtimeMinutes??Infinity)||titleOrder(a,b):titleOrder(a,b));
@@ -20,7 +21,8 @@ export function filmFacets(data,filter={}){
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
  const conflicts=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const memberships=new Map();
- for(const m of data.collectionMembers.filter(m=>m.active!==false)){
+ const activeCollections=new Set(data.collections.filter(c=>c.archived!==true).map(c=>c.id));
+ for(const m of data.collectionMembers.filter(m=>m.active!==false&&activeCollections.has(m.collectionId))){
   if(!memberships.has(m.titleId))memberships.set(m.titleId,[]);
   memberships.get(m.titleId).push(m.collectionId);
  }
@@ -44,11 +46,18 @@ export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
  let data=snapshot,result;const run=c=>{result=applyCommand(data,c,{now});data=result.data;return result.entityId;};
  const film=id=>{const t=data.mediaTitles?.find(x=>x.id===id&&x.type==='movie');if(!t)throw Error('Film niet gevonden.');return t;};
  const checkDuplicate=(title,except=null)=>{if(!normalizeTitle(title))throw Error('Vul een titel in.');if(matchingFilms(data,title,except).length&&!action.allowDuplicate)throw Error('Deze filmtitel bestaat al (mogelijk verwijderd). Bevestig bewust een andere film met dezelfde titel.');};
+ const collectionName=(value,except=null)=>{
+  const name=String(value??'').trim();
+  if(!normalizeTitle(name))throw Error('Vul een collectienaam in.');
+  if((data.collections??[]).some(c=>c.id!==except&&normalizeTitle(c.name)===normalizeTitle(name)))throw Error('Deze collectienaam bestaat al, mogelijk in het archief.');
+  return name;
+ };
+ const ensureBaseline=()=>{if(data.stage==='foundation'||COLLECTIONS.every(k=>data[k].length===0))run({type:'initializeHistory'});};
  let entityId;
  switch(action.type){
  case 'addMovie':{
   const title=String(action.title??'').trim();checkDuplicate(title);
-  if(data.stage==='foundation'||COLLECTIONS.every(k=>data[k].length===0))run({type:'initializeHistory'});
+  ensureBaseline();
   entityId=run({type:'addTitle',mediaType:'movie',title});break;
  }
  case 'editMovie':{
@@ -90,14 +99,21 @@ export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
   if(day!==null){if(!zone)throw Error('Kies een tijdzone.');new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();}
   entityId=run({type:'correctWatch',recordId:r.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});break;
  }
+ case 'createCollection':{
+  const name=collectionName(action.name);ensureBaseline();entityId=run({type:'addCollection',name});break;
+ }
+ case 'renameCollection':{
+  const c=data.collections.find(c=>c.id===action.collectionId);
+  if(!c)throw Error('Collectie niet gevonden.');
+  entityId=run({type:'renameCollection',collectionId:c.id,name:collectionName(action.name,c.id)});break;
+ }
+ case 'archiveCollection':case 'restoreCollection':
+  entityId=run({type:action.type,collectionId:action.collectionId});break;
  case 'addMovieToCollection':{
   const t=film(action.titleId);
   let collectionId=action.collectionId;
   if(!collectionId){
-   const name=String(action.name??'').trim();
-   if(!normalizeTitle(name))throw Error('Vul een collectienaam in.');
-   if(data.collections.some(c=>normalizeTitle(c.name)===normalizeTitle(name)))throw Error('Deze collectie bestaat al. Kies de bestaande collectie.');
-   collectionId=run({type:'addCollection',name});
+   collectionId=run({type:'addCollection',name:collectionName(action.name)});
   }
   entityId=run({type:'addCollectionMember',collectionId,titleId:t.id});break;
  }

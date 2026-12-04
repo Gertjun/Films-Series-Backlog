@@ -1,4 +1,7 @@
 # Changelog
+## 0.16.0 – ontwikkelkandidaat (niet gepubliceerd)
+- D15: zelfstandig collectieaggregate met aanmaken, hernoemen, archiveren en herstellen; causale samenvoeging, behoud van lidmaatschappen, offline beheer en upgradeproeven met echte 0.15.0.
+
 ## 0.15.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Gecombineerde facet-aantallen, filters op exacte beoordeling inclusief nul, veilige selectie-terugval en correctie van exacte UTC-kijktijdstippen zonder verlies van precisie.
 
