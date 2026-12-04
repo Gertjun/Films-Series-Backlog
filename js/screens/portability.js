@@ -1,6 +1,6 @@
 import {h,saveFile} from '../core/dom.js';
 import {card} from '../core/ui.js';
-import {encodePortable,preparePortableImport,discardPortableImport,commitPortableImport,MAX_PORTABLE_BYTES} from '../data/portability.js';
+import {encodePortable,preparePortableImport,discardPortableImport,commitPortableImport,MAX_PORTABLE_BYTES,PortableCapacityError} from '../data/portability.js';
 const labels={mediaTitles:'Titels',seasons:'Seizoenen',episodes:'Afleveringen',watchCycles:'Kijkrondes',watchRecords:'Kijkmomenten',ratings:'Beoordelingen',collections:'Collecties',collectionMembers:'Collectielidmaatschappen',streamingServices:'Kijkdiensten',events:'Gebeurtenissen',historyCheckpoints:'Checkpoints',historyConflicts:'Conflicten'};
 const button=(text,onClick,props={})=>h('button',{type:'button',class:'btn',onClick,...props},text);
 export function renderPortability(ctx){
@@ -50,7 +50,7 @@ export function renderPortability(ctx){
    const bytes=new Uint8Array(await selected.arrayBuffer());if(!valid())return;
    const review=preparePortableImport(ctx.data,bytes);if(!valid()){discardPortableImport(review.handle);return;}
    current=review.handle;show(review,valid);status.textContent='Importvoorbeeld gereed. Nog niets opgeslagen.';
-  }catch{if(valid())clear('Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
+  }catch(e){if(valid())clear(e instanceof PortableCapacityError?e.message+' Ook het samengevoegde resultaat moet binnen de grens blijven. Niets geïmporteerd.':'Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
  });
  host.append(h('p',{class:'hint'},'Persoonlijke JSON bevat leesbare titels, notities en kijkhistorie, ook logisch verwijderde en ingetrokken registraties. Geen wachtwoord, sleutel, passkey, token of synchronisatieadministratie.'),
   button('Persoonlijke JSON exporteren',async()=>{
@@ -59,11 +59,11 @@ export function renderPortability(ctx){
    if(!ctx.confirm('Onversleutelde JSON exporteren? Iedereen met het bestand kan de persoonlijke gegevens lezen. Gebruik voor veilig herstel bij voorkeur een versleutelde back-up.'))return;
    if(!ready())return;
    try{const text=encodePortable(ctx.data);await saveFile('films-series-backlog-persoonlijk.json',text,'application/json');}
-   catch{if(ready())status.textContent='Export niet mogelijk. Controleer de gegevens en exportgrens; gebruik zo nodig de versleutelde back-up.';}
+   catch(e){if(ready())status.textContent=e instanceof PortableCapacityError?e.message+' Geen gedeeltelijk bestand gemaakt. Gebruik zo nodig de versleutelde back-up en controleer die.':'Export niet mogelijk. Controleer de gegevens en exportgrens; gebruik zo nodig de versleutelde back-up.';}
   }),
-  h('label',{class:'field'},h('span',{},'Persoonlijk JSON-bestand kiezen (max. 16 MiB)'),file),
+  h('label',{class:'field'},h('span',{},'Persoonlijk JSON-bestand kiezen (max. 16 MiB en 20.000 records)'),file),
   status,panel,
-  h('p',{class:'hint'},'Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling. De technische Core-export in Instellingen is géén persoonlijk JSON-importbestand en kan synchronisatieadministratie bevatten.'),
+  h('p',{class:'hint'},'De grenzen gelden ook voor export en het samengevoegde importresultaat. Er worden geen records weggelaten. Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling. De technische Core-export in Instellingen is géén persoonlijk JSON-importbestand en kan synchronisatieadministratie bevatten.'),
   button('Versleutelde back-up en herstel',()=>{clear();ctx.openSettings('backup');}));
  return card('Import en export',host);
 }

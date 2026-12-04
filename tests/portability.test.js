@@ -5,7 +5,8 @@ import {applyCommand} from '../js/domain/mutations.js';
 import {equal} from '../js/history/causality.js';
 import {COLLECTIONS} from '../js/data/schema.js';
 import {validateVaultPayload} from '../js/data/vault-validation.js';
-import {encodePortable,decodePortable,parseStrictJson,planPortableImport,preparePortableImport,discardPortableImport,commitPortableImport,MAX_PORTABLE_BYTES} from '../js/data/portability.js';
+import {performanceFixture} from './performance-fixture.mjs';
+import {encodePortable,decodePortable,parseStrictJson,planPortableImport,preparePortableImport,discardPortableImport,commitPortableImport,MAX_PORTABLE_BYTES,MAX_PORTABLE_RECORDS,PortableCapacityError} from '../js/data/portability.js';
 const date='2026-04-15T10:00:00.000Z',now=Date.parse(date);
 const bytes=s=>new TextEncoder().encode(s);
 const encode=d=>bytes(encodePortable(d,{exportedAt:date}));
@@ -90,4 +91,23 @@ test('a failed persistence is not reported as a successful import and preview is
  const d=initialData(),p=preparePortableImport(d,encode(rich()));const ctx={data:d,getStorageStatus:()=>({pending:false}),update:async fn=>{assert.ok(validateVaultPayload(fn(d)));throw Error('Storage write failed');}};
  await assert.rejects(commitPortableImport(ctx,p.handle,{isCurrent:()=>true}),/Storage write failed/);
  await assert.rejects(commitPortableImport(ctx,p.handle,{isCurrent:()=>true}),/verlopen/);assert.deepEqual(ctx.data,initialData());
+});
+
+test('personal portability exact record bound is symmetric, oversize fails without mutation or partial output',()=>{
+ const count=d=>COLLECTIONS.reduce((n,k)=>n+d[k].length,0);
+ const max=performanceFixture([1000,1000,10750]),over=performanceFixture([1000,1001,10751]);
+ assert.equal(count(max),MAX_PORTABLE_RECORDS);assert.equal(count(over),MAX_PORTABLE_RECORDS+1);
+ assert.ok(validateVaultPayload(max));assert.ok(validateVaultPayload(over));
+ const encoded=encode(max);assert.ok(encoded.byteLength<=MAX_PORTABLE_BYTES);
+ assert.deepEqual(decodePortable(encoded).payload,max);
+ const before=structuredClone(over);
+ const records=e=>e instanceof PortableCapacityError&&e.limit==='records';
+ assert.throws(()=>encode(over),records);
+ const root=JSON.parse(new TextDecoder().decode(encoded));root.payload=over;
+ const tooMany=bytes(JSON.stringify(root));assert.ok(tooMany.byteLength<=MAX_PORTABLE_BYTES);
+ assert.throws(()=>decodePortable(tooMany),records);
+ assert.throws(()=>preparePortableImport(initialData(),tooMany),records);
+ assert.throws(()=>planPortableImport(over,initialData()),records);
+ assert.deepEqual(over,before);
+ assert.throws(()=>decodePortable(new Uint8Array(MAX_PORTABLE_BYTES+1)),e=>e instanceof PortableCapacityError&&e.limit==='bytes');
 });

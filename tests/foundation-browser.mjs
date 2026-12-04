@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.34.0'));
+  assert.ok(names.includes('shell:/films/:0.35.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);

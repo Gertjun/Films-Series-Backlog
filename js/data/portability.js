@@ -8,13 +8,17 @@ export const PORTABLE_FORMAT='films-series-backlog-personal';
 export const FORMAT_VERSION=1;
 export const MAX_PORTABLE_BYTES=16*1024*1024;
 export const MAX_PORTABLE_RECORDS=20000;
+export class PortableCapacityError extends Error {
+ constructor(limit){super(limit==='records'?'Te veel records voor persoonlijke JSON (maximaal 20.000).':'Persoonlijk JSON-bestand te groot (maximaal 16 MiB).');this.name='PortableCapacityError';this.limit=limit;}
+}
 const encoder=new TextEncoder();
 const error=(message)=>{throw Error(message);};
 const exact=(x,keys)=>x!==null&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 // JSON.parse accepts duplicate object keys (including escaped spellings).
 // Reject them and excessive nesting before materializing any object.
 export function parseStrictJson(text){
- if(typeof text!=='string'||text.length>MAX_PORTABLE_BYTES||encoder.encode(text).byteLength>MAX_PORTABLE_BYTES)error('JSON-bestand te groot.');
+ if(typeof text!=='string')error('Ongeldig JSON-bestand.');
+ if(text.length>MAX_PORTABLE_BYTES||encoder.encode(text).byteLength>MAX_PORTABLE_BYTES)throw new PortableCapacityError('bytes');
  let i=0;
  const ws=()=>{while(i<text.length&&/[ \t\r\n]/.test(text[i]))i++;};
  const bad=()=>error('Ongeldig of dubbelzinnig JSON-bestand.');
@@ -44,7 +48,8 @@ export function parseStrictJson(text){
 function personal(d,{allowSync=false}={}){
  if(!d||d.stage!=='domain'||d.appId!==APP_ID||d.schema!==SCHEMA)error('Geen ondersteund persoonlijk gegevensmodel.');
  if(!allowSync&&Object.hasOwn(d,'__pwaSync'))error('Synchronisatiegegevens zijn niet toegestaan in persoonlijke JSON.');
- if(COLLECTIONS.some(k=>!Array.isArray(d[k]))||COLLECTIONS.reduce((n,k)=>n+d[k].length,0)>MAX_PORTABLE_RECORDS)error('Te veel records of onvolledig persoonlijk gegevensmodel.');
+ if(COLLECTIONS.some(k=>!Array.isArray(d[k])))error('Onvolledig persoonlijk gegevensmodel.');
+ if(COLLECTIONS.reduce((n,k)=>n+d[k].length,0)>MAX_PORTABLE_RECORDS)throw new PortableCapacityError('records');
  if(!validateVaultPayload(d))error('Gegevensmodel of historische integriteit ongeldig.');
  // The closed D17 gate cannot be bypassed by importing provider IDs.
  // Do not silently drop fields from an otherwise valid snapshot.
@@ -56,11 +61,12 @@ export function encodePortable(data,{exportedAt=new Date().toISOString()}={}){
  if(!isInstant(exportedAt))error('Ongeldig exportmoment.');
  const payload=personal(data,{allowSync:true});
  const text=JSON.stringify({format:PORTABLE_FORMAT,formatVersion:FORMAT_VERSION,exportedAt,payload});
- if(encoder.encode(text).byteLength>MAX_PORTABLE_BYTES)error('Persoonlijk JSON-bestand te groot. Gebruik de versleutelde back-up.');
+ if(encoder.encode(text).byteLength>MAX_PORTABLE_BYTES)throw new PortableCapacityError('bytes');
  return text;
 }
 export function decodePortable(bytes){
- if(!(bytes instanceof Uint8Array)||bytes.byteLength>MAX_PORTABLE_BYTES)error('JSON-bestand te groot of ongeldig.');
+ if(!(bytes instanceof Uint8Array))error('Ongeldig JSON-bestand.');
+ if(bytes.byteLength>MAX_PORTABLE_BYTES)throw new PortableCapacityError('bytes');
  let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{error('Het bestand bevat geen geldige UTF-8.');}
  const x=parseStrictJson(text);
  if(!exact(x,['format','formatVersion','exportedAt','payload'])||x.format!==PORTABLE_FORMAT||x.formatVersion!==FORMAT_VERSION||!isInstant(x.exportedAt))error('Onbekend JSON-formaat of niet ondersteunde versie.');
