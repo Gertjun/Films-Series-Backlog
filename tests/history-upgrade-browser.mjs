@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {extname,join} from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
+const oldRoot=process.env.FILMS_OLD_ROOT;
+assert.ok(oldRoot,'Use the archived exact old commit, not a modeled validator.');
+const mime={'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
+let root=oldRoot;
+const server=createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/films/'))return res.writeHead(404).end();
+ const path=url.pathname.slice(7)||'index.html',type=mime[extname(path)];
+ if(!type||!/^[-a-zA-Z0-9._/]+$/.test(path)||path.split('/').includes('..'))return res.writeHead(404).end();
+ try{const bytes=await readFile(join(root,path));res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'}).end(bytes);}catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+try{
+ browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{channel:'chrome'});
+ const origin='http://127.0.0.1:'+server.address().port,url=origin+'/films/',password='Synthetic-upgrade-password-42';
+ const ctx=await browser.newContext({viewport:{width:390,height:844}});
+ await ctx.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+ const page=await ctx.newPage();page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('#screen-setup').waitFor();
+ assert.equal(await page.evaluate(async()=> (await import('./js/config.js')).APP.version),'0.2.0');
+ await page.locator('#form-setup-new [name=password]').fill(password);
+ await page.locator('#form-setup-new [name=confirm]').fill(password);
+ await page.locator('#form-setup-new [type=submit]').click();
+ await page.locator('#screen-app').waitFor();
+ assert.equal(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().stage),'foundation');
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ assert.ok((await page.evaluate(()=>caches.keys())).includes('shell:/films/:0.2.0'));
+ await page.evaluate(()=>caches.open('shell:/other/:fixture'));
+ await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+ root='.';
+ await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
+ await page.locator('#update-banner').waitFor();
+ await page.locator('#update-btn').click();
+ await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.11.0');
+ await page.locator('#screen-lock').waitFor();
+ await page.locator('#form-unlock [name=password]').fill(password);
+ await page.locator('#form-unlock [type=submit]').click();
+ await page.locator('#screen-app').waitFor();
+ const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
+ const keys=await page.evaluate(()=>caches.keys());
+ assert.ok(keys.includes('shell:/films/:0.11.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+ await ctx.setOffline(true);await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
+ assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);
+ await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();await ctx.setOffline(false);
+ const storage=await ctx.storageState();
+ const vaultKey=await page.evaluate(async()=> (await import('./js/core/vault.js')).KEYS.vault);
+ const currentRaw=await page.evaluate(k=>localStorage.getItem(k),vaultKey);
+ assert.ok(currentRaw);assert.deepEqual(errors,[]);
+ await ctx.close();
+ // Actual older code, isolated browser context with the identical encrypted
+ // current local storage. Do not rely on a modeled old validator.
+ root=oldRoot;
+ const legacy=await browser.newContext({storageState:storage,serviceWorkers:'block',acceptDownloads:true});
+ await legacy.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+ const p=await legacy.newPage();p.setDefaultTimeout(30000);await p.goto(url);
+ assert.equal(await p.evaluate(async()=> (await import('./js/config.js')).APP.version),'0.2.0');
+ await p.locator('#screen-lock').waitFor();await p.locator('#form-unlock [name=password]').fill(password);await p.locator('#form-unlock [type=submit]').click();
+ await p.locator('#btn-invalid-payload-export').waitFor();
+ assert.equal(await p.locator('#screen-app').isVisible(),false);
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),vaultKey),currentRaw);
+ assert.equal(await p.evaluate(async()=> (await import('./js/core/vault.js')).isUnlocked()),false);
+ await legacy.close();
+ console.log('PASS: exact old v0.2.0 browser, serviceworker user update, persisted migration, offline history, old browser fail-closed without rewriting ciphertext');
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

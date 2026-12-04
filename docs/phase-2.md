@@ -57,3 +57,7 @@ Core D29 geaccepteerd, PR #77 gemerged, tag v1.8.0 immutable op 5feed396cb7c96a2
 
 ## WP2.6d – dekking en dubbele kijkregistraties
 WP2.6c groen [CI 47296168025](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47296168025), 108/108. Kandidaat 0.10.0; expliciet geobserveerd checkpoint en duplicateWatch-resolutie, [contract](phase-2-coverage-conflicts.md). Nieuwe CI vereist. Privacy/retentie, oudere-browserupgrade en finale integrale acceptatie open.
+
+
+## WP2.6e – integrale kandidaat
+WP2.6d groen [CI 47297596104](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47297596104), 116/116. Kandidaat 0.11.0: exacte oude browser 0.2.0 via git archive, gebruikersgestuurde SW-update, offline heropening, weigering nieuwe kluis door oude versie, twee echte vaultinstanties tegen gesimuleerde gedeelde remote, logisch verwijderen en lokaal reset. [Privacycontract D14](phase-2-privacy.md) voorgesteld, expliciete acceptatie vereist. Geen live SyncData of native passkeys; schaal/UX nog latere fase. CI open; geen faseacceptatie.

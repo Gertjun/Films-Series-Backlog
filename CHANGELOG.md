@@ -1,4 +1,7 @@
 # Changelog
+## 0.11.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Integrale upgradeproef vanaf echte v0.2.0, gesimuleerde twee-clientsynchronisatie met restore en logische verwijdering, lokale reset-isolatie en expliciet privacycontract.
+
 ## 0.10.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Expliciet geobserveerd nieuw historisch meetpunt met causale frontier, latere oudere events maken dekking onzeker. Dubbele kijkmomenten expliciet behouden of één behouden via compensatie; verplichte audit van resolutiebewijs.
 

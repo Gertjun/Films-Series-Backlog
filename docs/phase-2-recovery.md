@@ -11,3 +11,6 @@ Core D29 opt-in `restoreMode:'merge'` behoudt actieve wrapping, sleutel en devic
 
 ## WP2.6d – geobserveerde dekking en expliciete duplicaatresolutie
 Nieuw meetpunt vereist expliciete bevestiging, volledige actuele audit, geen open conflicten, strikt later geregistreerd dan alle aanwezige events; causale frontier bewaard. Latere onbekende oudere events maken het meetpunt onzeker. Gaten blijven onbekend tot nieuw meetpunt. Mogelijke dubbele kijkmomenten: keepAll of keepOne met append-only intrekkingen en resolutie-event. Zie [contract](phase-2-coverage-conflicts.md). Geen UI, geen fysieke verwijdering, complexe overlappende conflicten niet stil opgelost.
+
+## WP2.6e – integrale upgrade, multi-client en privacygrens
+[Privacycontract](phase-2-privacy.md), D14 voorgesteld. Echte oude broncommit c092bfae6d182ba90f1a2e2522fe72ee1019a195 in geïsoleerde Chromium-test, update naar 0.11.0 via worker/UI, offline heropening, oude code weigert actuele ciphertext; onafhankelijke vaultinstanties met gesimuleerde GitHub-remote, geen fysieke tests. CI vereist. Geen permanente verwijderingsfunctie.

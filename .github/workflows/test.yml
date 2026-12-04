@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -43,3 +44,9 @@ jobs:
           npm ci --prefix "$RUNNER_TEMP/pwa-browser" --ignore-scripts --no-audit --no-fund
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/foundation-browser.mjs
 
+
+      - name: Toets echte oudere browserversie en veilige update
+        run: |
+          mkdir -p "$RUNNER_TEMP/films-old"
+          git archive c092bfae6d182ba90f1a2e2522fe72ee1019a195 | tar -x -C "$RUNNER_TEMP/films-old"
+          FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs

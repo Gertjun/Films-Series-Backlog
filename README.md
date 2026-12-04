@@ -5,3 +5,5 @@ App-id/prefix films-series-backlog, SyncData-pad films-series-backlog/vault.json
 D12 geaccepteerd: historiebehoudend herstel. Officiële Core 1.8.0 geïntegreerd; D12 merge-herstel actief in ontwikkelkandidaat, CI vereist.
 
 WP2.6d: expliciet nieuw geobserveerd checkpoint en conflictresolutie voor mogelijk dubbele kijkmomenten. Geen terugwerkend herstel van onbekende dekking of automatische ontdubbeling.
+
+Fase 2 integrale kandidaat 0.11.0: [privacy- en verwijdergrenzen](docs/phase-2-privacy.md). Geen permanente verwijdering van individuele historische records; expliciete acceptatie vereist.
