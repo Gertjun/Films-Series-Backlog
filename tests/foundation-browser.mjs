@@ -585,7 +585,7 @@ try {
   const search=page.locator('#film-filters [name=query]');
   await search.fill('CSV film');
   const film=page.locator('[data-film-id]').filter({hasText:'CSV film'});
-  await film.focus();await page.keyboard.press('Enter');
+  await film.focus();assert.ok(await film.evaluate(el=>document.activeElement===el),'Search blur must not replace the focused film row');await page.keyboard.press('Enter');
   const heading=page.locator('#film-detail h2');
   await heading.waitFor();assert.equal(await heading.textContent(),'CSV film');
   assert.ok(await heading.evaluate(el=>document.activeElement===el));
@@ -594,7 +594,7 @@ try {
   const seriesSearch=page.locator('#series-filters [name=query]');
   await seriesSearch.fill('CSV serie');
   const seriesRow=page.locator('[data-series-id]').filter({hasText:'CSV serie'});
-  await seriesRow.focus();await page.keyboard.press('Enter');
+  await seriesRow.focus();assert.ok(await seriesRow.evaluate(el=>document.activeElement===el),'Search blur must not replace the focused series row');await page.keyboard.press('Enter');
   assert.equal(await heading.textContent(),'CSV serie');
   assert.ok(await heading.evaluate(el=>document.activeElement===el));
   await page.getByRole('button',{name:'Detail sluiten',exact:true}).click();

@@ -23,3 +23,5 @@ Bronnen: [ontwikkelprogramma](phase-0/DEVELOPMENT-PLAN.md), [validatie](phase-0/
 | WP8.3 | Nulmeting ontworpen | Reproduceerbare klein/normaal/groot benchmark (100/500/2k, 1k/10k/30k, 5k/50k/150k titels/episodes/events), filter, historische analyse, unlock/sync, encrypted bytes, geheugen en quota. Vergelijk met 0.27.0, >10% regressie beoordelen; geen posterfetch zolang licentiepoort gesloten. |
 | WP8.4 | Detailnavigatie en exportduiding | Integrale gebruiksflow, feedback, verdere regressie/acceptatie |
 Geen fase-eindacceptatie vóór reproduceerbare prestaties en volledige relevante onafhankelijke validatie. Fysieke platformacceptatie blijft afzonderlijke fase-9-poort. Geen merge, tag/publicatie of SyncData.
+
+CI #42 (47352510933) op 0a40cfe79ff0e8190f6898d418305ee0ed82c2ec: 219/219 Node, syntax/pin/precache groen; nieuwe keyboardbrowserproef rood bij detailopening na zoekveld. Oorzaak in code: query input rendert live, query change bij blur vervangt opnieuw alle resultaatrijen en kan focus verliezen. Query alleen op input, overige filters op change; expliciete focusassertie vóór Enter voor film én serie. Geen testversoepeling, nieuwe CI vereist.

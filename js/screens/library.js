@@ -137,7 +137,7 @@ export function renderLibrary(root,ctx){
     h('span',{class:'film-row-end'},t.favorite?h('span',{'aria-label':'Favoriet'},'★'):null,h('span',{'aria-label':rating===null?'Niet beoordeeld':'Beoordeling '+rating},rating===null?'—':String(rating))));
   }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]));
  }
- filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',renderRows);filters.addEventListener('change',renderRows);
+ filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query')renderRows();});filters.addEventListener('change',e=>{if(e.target.name!=='query')renderRows();});
  const series=renderSeriesLibrary(data,ctx,open,state.seriesFilter??{});
  const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();series.selectCollection(id);list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
  root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),series.node,card('Collecties',manager),card('Kijkdiensten',renderServiceManager(data,ctx,!!state.servicesOpen)),detail);renderRows();list.scrollTop=oldScroll;root.querySelector('#series-list').scrollTop=state.seriesScroll??0;if(selected)open(selected,state.focusDetail===true);
@@ -239,7 +239,7 @@ function renderSeriesLibrary(data,ctx,open,previous){
     h('span',{class:'film-poster-placeholder','aria-hidden':'true'},'▣'),h('span',{class:'film-row-main'},h('strong',{},t.title),h('span',{class:'hint'},p.conflict?'Historisch conflict':STATUS_LABELS[t.status]+' · '+p.watchedKnown+'/'+p.knownAired+' bekende verschenen afleveringen')),h('span',{class:'film-row-end'},t.favorite?h('span',{'aria-label':'Favoriet'},'★'):null));
   }):[h('p',{class:'hint'},'Geen series gevonden.')]));
  };
- filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',render);filters.addEventListener('change',render);render();
+ filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query')render();});filters.addEventListener('change',e=>{if(e.target.name!=='query')render();});render();
  return {node:card('Series',add,filters,list),selectCollection:id=>{filters.elements.collection.value=id;render();}};
 }
 function renderSeriesDetail(t,ctx,close){
