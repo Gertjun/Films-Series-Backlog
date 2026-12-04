@@ -1,4 +1,7 @@
 # Changelog
+## Fase 5 – documentatie (geen runtimeversie)
+- Fase 4 formeel geaccepteerd op 78c1f58562ca5de0a5bf18bdf623f1a4c2aeac62. Licentie-, privacy- en Core-interface-audit; D17 open. Geen runtime- of Core-wijzigingen, geen externe API-calls.
+
 ## 0.19.0 – ontwikkelkandidaat (niet gepubliceerd)
 - D16 cataloguscorrecties en logisch archiveren/herstellen met behoud van UUID, historische bewijsgebeurtenissen en kijkduur; expliciete legacy-observatie. Seriegegevens, collecties, rondebeoordeling, filters en historische afrondingen in detail.
 

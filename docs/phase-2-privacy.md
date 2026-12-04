@@ -10,3 +10,6 @@ Lokale versleutelde kluis, versleutelde device settings, passkeymetadata; option
 4. Houd rekening met resterende Git-objecten, providerbackups, kopieën op offline apparaten en elders bewaarde sleutels. Geen bewijs van permanente fysieke verwijdering. Individuele permanente verwijdering inclusief referenties, encryptiesleutels en oude offline clients vereist afzonderlijk ontwerp vóór aanbieding als functie.
 ## Acceptatiegrens
 Fase 2 mag alleen worden geaccepteerd met expliciete beperking van D14. Fysieke tests, providerprivacy/licentie, schaal/retentiegrenzen en deployment blijven latere harde poorten. Technisch bewijs: ledger/tombstone-afwijzing, logische verwijdering over restore en twee onafhankelijke versleutelde vault-instanties, lokale reset-isolatie, echte oude-browserupgrade; geen live GitHub-sync of daadwerkelijke verwijdering.
+
+## Fase-5 herbeoordeling
+[Licentie- en privacytoets](phase-5-license.md) en [voorstel D17](phase-5.md): geen duurzame providerdata in de persoonlijke kluis of immutable historie zolang primaire toestemming voor opslag en bewaartermijn niet vaststaat. Geen live provideractivering vóór de open poorten. Bestaand D14-beleid voor eigen gegevens blijft ongewijzigd.
