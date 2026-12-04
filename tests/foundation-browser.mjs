@@ -308,7 +308,7 @@ try {
   await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
   const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id);},knownWatch.id);
   assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
-  await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list .film-row').click();
+  await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
   await watchRow.locator('[name=serviceId]').selectOption(serviceId);
   await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();

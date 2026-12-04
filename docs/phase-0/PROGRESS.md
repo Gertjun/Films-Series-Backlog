@@ -49,3 +49,5 @@ D17 expliciet geaccepteerd door opdrachtgever. Core D31 kandidaat `254b72dab9daf
 0.21.0 Core 1.10.0 integratiekandidaat formeel geaccepteerd op ddc69887b40598e076f9c47904d650a6a0a37300, [CI #29](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47338408332) 172/172 Node en beide Chromiumstappen. 0.22.0 handmatige kijkdiensten en provideronafhankelijke interface (WP5.4 deels), nieuwe CI open; Core ongewijzigd, licentiepoort gesloten, geen nieuwe volledige WP: 25/48 technisch en formeel, 56% gewogen. Geen appmerge/publicatie.
 
 0.22.0 CI #30: 180/180 Node, browser rood wegens dubbele dialogacceptatie in nieuwe test; testfixture gecorrigeerd, nieuwe CI open.
+
+0.22.0 CI #31: 180/180 Node, browser rood wegens ambigue fixtureselector na filterwissen; selectie op exacte film-UUID, nieuwe CI open.
