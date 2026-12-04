@@ -3,7 +3,7 @@
 // BIJ ELKE RELEASE: VERSION ophogen (gelijk aan js/config.js).
 // NIEUW BESTAND?    Toevoegen aan PRECACHE.
 
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 
 // De cache-naam bevat het pad van de app, zodat meerdere apps onder
 // <gebruiker>.github.io elkaars cache niet opruimen.
@@ -29,6 +29,7 @@ const PRECACHE = [
   './js/domain/series.js',
   './js/provider/tmdb-normalization.js',
   './js/provider/tmdb-adapter.js',
+  './js/provider/tmdb-session.js',
   './js/screens/library.js',
   './js/data/reconciliation.js',
   './js/history/causality.js',

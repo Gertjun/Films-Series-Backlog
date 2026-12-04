@@ -1,4 +1,7 @@
 # Changelog
+## 0.21.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Officiële immutable Core 1.10.0, onafhankelijke verificatie van werkelijke ZIP, SHA-256 en 21 bestanden; drie gewijzigde Core-modules byte-identiek met tag, 18 overige Core-bestanden reeds identiek. App-eigen pin/versies/precache en synthetische D31-sessiebrug, test op echte shell-context, settings en historiegrens, annulering bij merge-herstel, oude sessie en offline heropening. Positieve upgrade van exacte 0.20.0 met behoud data, events, wrapping en apparaatinstellingen. Geen live transport, provider-UI, CSP-wijziging of permanente providerdata. Onafhankelijke integratie-CI vereist.
+
 ## 0.20.0 – ontwikkelkandidaat (niet gepubliceerd)
 - D17 geaccepteerd; synthetische, niet-geactiveerde TMDB-adapter met strikt GET/Bearer-contract, normalisatie, type/ID/jaarmatching, seizoen/episode, veilige posterdescriptor, regionale JustWatch-informatie en begrensde sessiecache met quota, timeout en abort. Geen providerresponse, koppeling, token of wijziging in persoonlijke payload; geen live transport/CSP-wijziging. Core D31 afzonderlijke PR #80.
 

@@ -45,6 +45,36 @@ try {
   await page.getByRole('combobox',{name:'Thema'}).selectOption('black');
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.evaluate(async()=>{ const v=await import('./js/core/vault.js'); if(v.getData().appId!=='films-series-backlog'||v.getData().stage!=='domain'||!Array.isArray(v.getData().events)) throw Error('app identity'); try{await v.setData({schema:1,items:[]});}catch{return;}throw Error('foreign payload accepted');});
+  // Bind a synthetic adapter to the real, unmodified Core context, without
+  // exposing a test hook or enabling a provider in production runtime.
+  await page.evaluate(async()=>{const {app}=await import('./js/app.js');const render=app.render;app.render=(root,ctx)=>{globalThis.syntheticCoreContext=ctx;return render(root,ctx);};});
+  await page.locator('.app-nav-btn[data-screen=library]').click();
+  await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await page.evaluate(async()=>{
+    const ctx=globalThis.syntheticCoreContext,v=await import('./js/core/vault.js'),{openSyntheticTmdbSession}=await import('./js/provider/tmdb-session.js');
+    const before=JSON.stringify(v.getData()),raw=localStorage.getItem(v.KEYS.vault),legacy=await ctx.getDeviceSettings();
+    await ctx.updateAppDeviceSettings(s=>({...s,tmdbSynthetic:{enabled:true,token:'synthetic-film-browser',locale:'nl-NL',region:'NL'}}));
+    await Promise.all([ctx.updateAppDeviceSettings(s=>({...s,fixturePreference:'keep'})),ctx.updateAppDeviceSettings(s=>({...s,tmdbSynthetic:{...s.tmdbSynthetic,region:'BE'}}))]);
+    await ctx.setDeviceSettings({...legacy,autoLockMinutes:10});
+    const settings=await ctx.getAppDeviceSettings();
+    if(settings.tmdbSynthetic.region!=='BE'||settings.fixturePreference!=='keep'||settings.tmdbSynthetic.token!=='synthetic-film-browser')throw Error('App settings lost');
+    if(JSON.stringify(v.getData())!==before||localStorage.getItem(v.KEYS.vault)!==raw||localStorage.getItem(v.KEYS.device).includes('synthetic-film-browser'))throw Error('Provider settings crossed the personal vault boundary');
+    if(JSON.stringify(v.getEnvelope()).includes('synthetic-film-browser'))throw Error('Provider secret in backup');
+    const transport=async(url,init)=>{
+      if(init.headers.Authorization!=='Bearer synthetic-film-browser'||new URL(url).origin!=='https://api.themoviedb.org')throw Error('Unexpected request contract');
+      if(new URL(url).pathname.endsWith('/42'))return new Response(JSON.stringify({id:42,title:'Synthetic session movie'}),{headers:{'Content-Type':'application/json'}});
+      return new Promise(resolve=>{globalThis.releaseSynthetic=()=>resolve(new Response(JSON.stringify({id:43,title:'Late fixture'}),{headers:{'Content-Type':'application/json'}}));});
+    };
+    const signal=ctx.getExternalRequestSignal(),adapter=await openSyntheticTmdbSession(ctx,{transport});
+    const result=await adapter.details('movie',42);
+    if(!result.synthetic||adapter.getStatus().cacheEntries!==1)throw Error('Fixture cache missing');
+    globalThis.fixtureAdapter=adapter;globalThis.fixtureSignal=signal;
+    globalThis.fixturePending=adapter.details('movie',43).then(()=>false,e=>e.code==='aborted');
+  });
+  await page.waitForFunction(()=>typeof globalThis.releaseSynthetic==='function');
+  await page.locator('#auto-lock').evaluate(el=>{el.value='5';el.dispatchEvent(new Event('change'));});
+  await page.waitForFunction(async()=> (await (await import('./js/core/vault.js')).getDeviceSettings()).autoLockMinutes===5);
+  assert.equal(await page.evaluate(async()=> (await globalThis.syntheticCoreContext.getAppDeviceSettings()).tmdbSynthetic.token==='synthetic-film-browser'),true);
   const backup=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');const {createVault}=await import('./js/core/vault-factory.js');const {APP}=await import('./js/config.js');let d=applyCommand(v.getData(),{type:'initializeHistory'}).data;const source=createVault({storagePrefix:'films-restore-browser-fixture',kdfIterations:100000,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});try{await source.create('Synthetic-backup-password-42',d);const envelope=JSON.stringify(source.getEnvelope());d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Synthetic title'}).data;await v.setData(d);return {envelope,wrapped:JSON.stringify(v.getEnvelope().wrappedKey)};}finally{await source.reset();await source.dispose();}});
   let confirmText='';page.on('dialog',d=>{confirmText=d.message();return d.accept();});
   await page.locator('#form-restore [name=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(backup.envelope)});
@@ -54,18 +84,32 @@ try {
   assert.match(confirmText,/samenvoegen.*wachtwoord.*passkey/i);
   assert.equal(await page.evaluate(async()=>JSON.stringify((await import('./js/core/vault.js')).getEnvelope().wrappedKey)),backup.wrapped);
   assert.equal(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.length),1);
+  await page.evaluate(async()=>{
+    const ctx=globalThis.syntheticCoreContext,adapter=globalThis.fixtureAdapter;
+    if(!globalThis.fixtureSignal.aborted||!(await globalThis.fixturePending))throw Error('Restore did not abort provider session');
+    globalThis.releaseSynthetic();
+    await Promise.resolve();
+    if(!adapter.getStatus().closed||adapter.getStatus().cacheEntries!==0)throw Error('Late response refilled cache');
+    if((await ctx.getAppDeviceSettings()).tmdbSynthetic.token!=='synthetic-film-browser')throw Error('Restore lost device settings');
+    const signal=ctx.getExternalRequestSignal();if(signal.aborted||signal===globalThis.fixtureSignal)throw Error('New signal missing');
+    globalThis.postRestoreSignal=signal;
+  });
+  console.log('PASS: real app D31 settings, synthetic adapter cache, restore abort and secret retention');
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.20.0'));
+  assert.ok(names.includes('shell:/films/:0.21.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
+  assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
+  await page.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
   await context.setOffline(true);
   await page.reload();
   const unlockStart=performance.now();
   await page.locator('#form-unlock [name=password]').fill(password);
   await page.locator('#form-unlock [type=submit]').click();
   await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(async()=> (await (await import('./js/core/vault.js')).getDeviceSettings()).__pwaAppSettingsV1.tmdbSynthetic.token==='synthetic-film-browser'),true);
   console.log('Synthetische lege kluis offline unlock + render (ms):',Math.round(performance.now()-unlockStart));
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.setViewportSize({width:1280,height:800});

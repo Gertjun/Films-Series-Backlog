@@ -20,3 +20,6 @@ D17 open. Geen echte secrets, networkcalls, Core-wijzigingen, SyncData-toegang, 
 
 ## D17 uitvoering
 D17 geaccepteerd. Centrale uitbreiding D31 in [Core PR #80](https://github.com/Gertjun/PWA-Core/pull/80), eerste kandidaat 254b72dab9daff88b466f58c81d36fbfe21a57a6, [CI](https://github.com/Gertjun/PWA-Core/actions/runs/47325544428) 230/230 Node en Chromium groen. Browser bevestigt app-namespace na stale legacy snapshot en auto-lock, signal abort pagehide/lock. Beoogde 1.9.0 nog unreleased; D30/#79 parallel. Geen ontvangende app-pin gewijzigd; verdere integrale tests en autorisatie vereist.
+
+## Actuele afsluiting centrale Core-poort
+De oorspronkelijke 1.8.0-analyse is historisch. D31 geaccepteerd via PR #81, gepubliceerd als immutable 1.10.0 op commit 2134cc632d3e8c7f7ada8794d785607040f49c05. Onafhankelijk [bewijs van ZIP, checksum en 21 bestanden](https://github.com/Gertjun/PWA-Core/pull/81#issuecomment-7411965218) geslaagd; PR #80 blijft alleen bewijs, niet mergen. 0.21.0 gebruikt byte-identieke officiële pin en test de nieuwe context uitsluitend met synthetische device-settings en sessiebrug. Geen live provider, geen werkelijke credentials. Integratie-CI op exacte app-head open; primaire licentie- en privacytoets blijft harde poort.
