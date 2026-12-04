@@ -118,9 +118,13 @@ try {
   // encrypted vault present. No provider data may reach storage or network.
   const snapshot=()=>page.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),vault:localStorage.getItem(v.KEYS.vault),device:localStorage.getItem(v.KEYS.device),revision:v.getRevision()};});
   const previewBefore=await snapshot(),requestsBefore=providerRequests.length;
-  const preview=page.locator('#metadata-preview'),loaded=()=>preview.locator('#preview-status').getByText('Voorbeeld geladen.',{exact:true}).waitFor();
+  const preview=page.locator('#metadata-preview');
   await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
   await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#preview-status')?.textContent!=='Voorbeeld laden…');
+  assert.equal(await preview.locator('#preview-status').textContent(),'Voorbeeld geladen.');
+  assert.equal(await preview.locator('#preview-results button').count(),2);
+  assert.doesNotMatch(await preview.locator('#preview-results').textContent(),/\[object HTML|\[object Object/);
   await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldfilm Aurora (2021)',exact:true}).waitFor();
   assert.match(await preview.locator('#preview-results').textContent(),/Titel en jaar komen overeen/);
   assert.match(await preview.locator('#preview-results').textContent(),/Jaar wijkt af/);

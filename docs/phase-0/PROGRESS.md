@@ -53,3 +53,5 @@ D17 expliciet geaccepteerd door opdrachtgever. Core D31 kandidaat `254b72dab9daf
 0.22.0 CI #31: 180/180 Node, browser rood wegens ambigue fixtureselector na filterwissen; selectie op exacte film-UUID, nieuwe CI open.
 
 0.22.0 formeel geaccepteerd op 270850928e561ee2d767469105115adc0febe046, [CI #32](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47340163399), 180/180 Node en beide Chromiumstappen. 0.23.0 fictieve zoek-/detail-/regio-/seizoen-/afleveringsweergave in afzonderlijk lokaal voorbeeld, CI open. Geen echte provider, geen kluis-/devicewrites, Core ongewijzigd. Licentiepoort gesloten; 25/48 volledig technisch en formeel, 56% gewogen; geen appmerge/publicatie.
+
+0.23.0 CI #33: 185/185 Node; eerste browserproef rood door fout bij het renderen van zoekresultaten. Lokale DOM-arrayafhandeling gecorrigeerd, nieuwe CI open; geen acceptatieclaim.
