@@ -20,6 +20,26 @@ try{
  const ctx=await browser.newContext({viewport:{width:390,height:844}});
  await ctx.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
  const page=await ctx.newPage();page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ async function locked(){
+  await page.locator('#screen-lock').waitFor();
+  await page.waitForFunction(async()=>{
+   const v=await import('./js/core/vault.js');
+   const locks=await navigator.locks.query();
+   return !v.isUnlocked()&&!locks.held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session');
+  });
+ }
+ async function unlock(){
+  await page.locator('#form-unlock [name=password]').fill(password);
+  await page.locator('#form-unlock [type=submit]').click();
+  try{await page.locator('#screen-app').waitFor();}
+  catch(error){
+   console.log('Synthetic upgrade unlock diagnostics:',await page.evaluate(async()=>{
+    const v=await import('./js/core/vault.js'),config=await import('./js/config.js');
+    return {version:config.APP.version,unlocked:v.isUnlocked(),lockError:document.querySelector('#lock-error')?.textContent,caches:await caches.keys(),sessionHeld:(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session')};
+   }),errors);
+   throw error;
+  }
+ }
  await page.goto(url);await page.locator('#screen-setup').waitFor();
  assert.equal(await page.evaluate(async()=> (await import('./js/config.js')).APP.version),'0.2.0');
  await page.locator('#form-setup-new [name=password]').fill(password);
@@ -30,23 +50,22 @@ try{
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  assert.ok((await page.evaluate(()=>caches.keys())).includes('shell:/films/:0.2.0'));
  await page.evaluate(()=>caches.open('shell:/other/:fixture'));
- await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+ await page.locator('#btn-lock').click();await locked();
  root='.';
  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
  await page.locator('#update-banner').waitFor();
- await page.locator('#update-btn').click();
- await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.12.0');
- await page.locator('#screen-lock').waitFor();
- await page.locator('#form-unlock [name=password]').fill(password);
- await page.locator('#form-unlock [type=submit]').click();
- await page.locator('#screen-app').waitFor();
+ await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),page.locator('#update-btn').click()]);
+ await page.waitForLoadState('load');
+ await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.13.0');
+ await locked();
+ await unlock();
  const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
  const keys=await page.evaluate(()=>caches.keys());
- assert.ok(keys.includes('shell:/films/:0.12.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
- await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
- await ctx.setOffline(true);await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
+ assert.ok(keys.includes('shell:/films/:0.13.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ await page.locator('#btn-lock').click();await locked();
+ await ctx.setOffline(true);await page.reload();await locked();await unlock();
  assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);
- await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();await ctx.setOffline(false);
+ await page.locator('#btn-lock').click();await locked();await ctx.setOffline(false);
  const storage=await ctx.storageState();
  const vaultKey=await page.evaluate(async()=> (await import('./js/core/vault.js')).KEYS.vault);
  const currentRaw=await page.evaluate(k=>localStorage.getItem(k),vaultKey);

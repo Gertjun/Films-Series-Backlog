@@ -57,7 +57,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.12.0'));
+  assert.ok(names.includes('shell:/films/:0.13.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);
@@ -96,6 +96,23 @@ try {
    await page.locator('#film-watch [type=submit]').click();
    await page.waitForFunction(async count=>{const d=(await import('./js/core/vault.js')).getData();return d.watchRecords.filter(r=>r.titleId===d.mediaTitles.find(t=>t.title==='Offline film gewijzigd').id).length===count;},i);
   }
+  const firstWatch=page.locator('[data-watch-id]').first();
+  await firstWatch.getByText('Kijkmoment corrigeren',{exact:true}).click();
+  await firstWatch.locator('[name=day]').fill('2026-11-30');
+  await firstWatch.locator('[name=minutes]').fill('91');
+  await firstWatch.getByRole('button',{name:'Correctie opslaan'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().watchRecords.some(r=>r.effectiveAt==='2026-11-30'&&r.durationMinutes===91));
+  await page.locator('[data-watch-id]').first().getByText('Kijkronde beoordelen',{exact:true}).click();
+  await page.locator('[data-watch-id]').first().locator('[name=score]').selectOption('8.5');
+  await page.locator('[data-watch-id]').first().getByRole('button',{name:'Beoordeling ronde opslaan'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().ratings.some(r=>r.cycleId!==null&&r.score===8.5));
+  await page.locator('#film-collection-new [name=name]').fill('Synthetic collection');
+  await page.locator('#film-collection-new [type=submit]').click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collectionMembers.length===1);
+  const collectionId=await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().collections[0].id);
+  await page.locator('#film-filters [name=collection]').selectOption(collectionId);
+  await page.locator('#film-filters [name=rating]').selectOption('rated');
+  await page.locator('#film-filters [name=priority]').selectOption('4');
   await page.locator('#film-filters [name=favorite]').check();
   await page.locator('#film-filters [name=query]').fill('offline');
   assert.equal(await page.locator('#film-list .film-row').count(),1);
@@ -107,8 +124,8 @@ try {
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt===null));
   await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
   await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
-  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id).score};});
-  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0});
+  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null).score,cycleRating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId!==null).score,corrected:d.watchRecords.some(r=>r.titleId===t.id&&r.durationMinutes===91&&r.effectiveAt==='2026-11-30'),membership:d.collectionMembers.some(m=>m.titleId===t.id)};});
+  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0,cycleRating:8.5,corrected:true,membership:true});
   console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);
   console.log('PASS: foundation setup, identity, navigation, theme, lock and offline reopen');

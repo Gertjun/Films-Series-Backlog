@@ -21,3 +21,5 @@ WP2.6c groen 108/108. WP2.6d v0.10.0 kandidaat, CI open. 14/48 technisch, 9/48 f
 WP2.6d groen 116/116. WP2.6e v0.11.0 kandidaat, CI open; D14 privacygrenzen voorgesteld. 14/48 technisch, 9/48 formeel, 16% gewogen formeel. Fase 2 nog open.
 
 Fase 2 en D14 formeel geaccepteerd op d8712db94b685fab498fdc21009831499739f0f7, CI 47308911838, 118/118. 15/48 formeel, 32% gewogen. Fase 3 gestart: v0.12.0 kandidaat WP3.1/3.2 en eerste WP3.3/3.4-bediening, CI open. Geen fase-3-acceptatie.
+
+Fase 3: 0.12.0 CI 47310624778 124/124 Node en film-CRUD browser groen; upgradeproef rood. Tussenkandidaat 0.13.0: WP3.3–3.5 verder uitgewerkt; upgradeproef gesynchroniseerd met werkelijk einde lock en reload, diagnose toegevoegd. Onafhankelijke CI open. 15/48 formeel, 32% gewogen; geen nieuwe WP formeel of volledig technisch geaccepteerd.

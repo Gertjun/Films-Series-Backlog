@@ -34,3 +34,23 @@ test('UI film action performs exactly one ctx.update even for composed viewing',
  const a=add();let d=a.data,n=0;const ctx={getStorageStatus:()=>({pending:false}),update:async fn=>{n++;d=fn(d);}};
  await executeFilmAction(ctx,{type:'logMovieWatch',titleId:a.entityId,day:null,durationMinutes:null});assert.equal(n,1);assert.equal(d.watchRecords.length,1);assert.equal(d.watchCycles[0].status,'completed');assert.ok(validateVaultPayload(d));
 });
+
+test('watch correction and cycle rating retain original events and title rating, void remains irreversible',()=>{
+ const a=add(),t=a.entityId,b=act(a.data,{type:'logMovieWatch',titleId:t,day:'2026-12-01',timeZone:'Europe/Amsterdam',durationMinutes:80,durationSource:'actual'}),r=b.watchRecords[0];
+ const c=act(b,{type:'correctMovieWatch',recordId:r.id,day:'2026-11-30',timeZone:'Europe/Amsterdam',durationMinutes:90,durationSource:'estimate'},2);
+ assert.deepEqual(c.events.slice(0,b.events.length),b.events);assert.equal(c.events.at(-1).kind,'watchCorrected');assert.equal(c.watchRecords[0].cycleId,r.cycleId);assert.equal(c.watchRecords[0].effectiveAt,'2026-11-30');
+ const d=act(c,{type:'setMovieRating',titleId:t,cycleId:r.cycleId,score:0},3),e=act(d,{type:'setMovieRating',titleId:t,score:7.5},4);
+ assert.equal(e.ratings.find(x=>x.cycleId===r.cycleId).score,0);assert.equal(e.ratings.find(x=>x.cycleId===null).score,7.5);
+ assert.ok(validateVaultPayload(e));assert.equal(merge(b,e).watchRecords[0].durationMinutes,90);
+ const v=act(e,{type:'voidMovieWatch',recordId:r.id},5);assert.throws(()=>act(v,{type:'correctMovieWatch',recordId:r.id,day:null}));assert.deepEqual(v.events.slice(0,e.events.length),e.events);
+});
+test('collection creation plus membership is one atomic action, idempotent membership, combined filters distinguish zero and unknown',()=>{
+ const a=add(),b=add(a.data,'Film B'),t=a.entityId;
+ const c=act(b.data,{type:'addMovieToCollection',titleId:t,name:'Synthetic collection'}),id=c.collections[0].id;
+ assert.equal(c.collectionMembers.length,1);assert.throws(()=>act(c,{type:'addMovieToCollection',titleId:b.entityId,name:'synthetic collection'}));
+ const d=act(c,{type:'addMovieToCollection',titleId:t,collectionId:id},2);assert.equal(d.collectionMembers.length,1);
+ const e=act(d,{type:'setMovieRating',titleId:t,score:0},3),g=act(e,{type:'setMoviePriority',titleId:t,priority:3},4);
+ assert.deepEqual(listFilms(g,{query:'film',collection:id,priority:'3',rating:'rated'}).map(x=>x.id),[t]);
+ assert.deepEqual(listFilms(g,{rating:'unrated'}).map(x=>x.id),[b.entityId]);assert.equal(listFilms(g,{collection:id,rating:'unrated'}).length,0);
+ assert.ok(validateVaultPayload(g));assert.equal(reconcilePayload(g,b.data,{operation:'restore'}).collectionMembers.length,1);
+});

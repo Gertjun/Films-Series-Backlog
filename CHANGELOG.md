@@ -1,4 +1,7 @@
 # Changelog
+## 0.13.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Kijkmomentcorrectie, aparte rondebeoordelingen, expliciete dubbele-kijkmomentresolutie, collectie-aanmaak/lidmaatschap en gecombineerde filters. Upgradeproef wacht op daadwerkelijke sessievergrendeling en documentnavigatie; onafhankelijke CI vereist.
+
 ## 0.12.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Fase 2 en D14 formeel geaccepteerd; eerste offline filmbibliotheek met CRUD, favoriet, status, prioriteit, rating, kijkrondes, zoek/filter/sortering, logische verwijdering/herstel en causale detailwijzigingen zonder vrije tekst in events.
 

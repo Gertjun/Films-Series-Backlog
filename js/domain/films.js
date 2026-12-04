@@ -4,10 +4,11 @@ import {validateVaultPayload} from '../data/vault-validation.js';
 export const STATUS_LABELS={backlog:'Backlog',inProgress:'Bezig',watched:'Bekeken',paused:'Gepauzeerd',stopped:'Gestopt'};
 export const normalizeTitle=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');
 export function matchingFilms(data,title,except=null){return (data.mediaTitles??[]).filter(t=>t.type==='movie'&&t.id!==except&&normalizeTitle(t.title)===normalizeTitle(title));}
-export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title'}={}){
+export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title',priority='all',rating='all',collection='all'}={}){
  const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
- const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||normalizeTitle(t.title).includes(needle))&&(!favorite||t.favorite)&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
+ const members=new Set(data.collectionMembers.filter(m=>m.collectionId===collection).map(m=>m.titleId));
+ const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||normalizeTitle(t.title).includes(needle))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'&&ratings.get(t.id)==null))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
  const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl',{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);
  return rows.sort((a,b)=>sort==='priority'?b.priority-a.priority||titleOrder(a,b):sort==='newest'?b.createdAt-a.createdAt||titleOrder(a,b):sort==='rating'?(ratings.get(b.id)??-1)-(ratings.get(a.id)??-1)||titleOrder(a,b):titleOrder(a,b));
 }
@@ -30,17 +31,41 @@ export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
  }
  case 'setMovieStatus':film(action.titleId);entityId=run({type:'setStatus',titleId:action.titleId,status:action.status});break;
  case 'setMoviePriority':film(action.titleId);entityId=run({type:'setPriority',titleId:action.titleId,priority:action.priority});break;
- case 'setMovieRating':film(action.titleId);entityId=run({type:'setRating',titleId:action.titleId,score:action.score});break;
+ case 'setMovieRating':film(action.titleId);entityId=run({type:'setRating',titleId:action.titleId,score:action.score,cycleId:action.cycleId??null});break;
  case 'removeMovie':case 'restoreMovie':film(action.titleId);entityId=run({type:action.type==='removeMovie'?'removeTitle':'restoreTitle',titleId:action.titleId});break;
  case 'logMovieWatch':{
   const t=film(action.titleId),day=action.day||null,minutes=action.durationMinutes??null;
   if(day!==null&&!isDay(day))throw Error('Ongeldige kijkdatum.');
   const zone=day===null?null:action.timeZone;
-  if(day!==null)new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();
+  if(day!==null){if(!zone)throw Error('Kies een tijdzone.');new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();}
   const active=data.watchCycles.find(c=>c.titleId===t.id&&c.status==='active');
   const cycleId=active?.id??run({type:'startCycle',titleId:t.id});
   entityId=run({type:'recordWatch',cycleId,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});
   run({type:'completeCycle',cycleId});run({type:'setStatus',titleId:t.id,status:'watched'});break;
+ }
+ case 'correctMovieWatch':{
+  const r=data.watchRecords.find(r=>r.id===action.recordId);film(r?.titleId);
+  const day=action.day||null,minutes=action.durationMinutes??null;
+  if(day!==null&&!isDay(day))throw Error('Ongeldige kijkdatum.');
+  const zone=day===null?null:action.timeZone;
+  if(day!==null){if(!zone)throw Error('Kies een tijdzone.');new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();}
+  entityId=run({type:'correctWatch',recordId:r.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});break;
+ }
+ case 'addMovieToCollection':{
+  const t=film(action.titleId);
+  let collectionId=action.collectionId;
+  if(!collectionId){
+   const name=String(action.name??'').trim();
+   if(!normalizeTitle(name))throw Error('Vul een collectienaam in.');
+   if(data.collections.some(c=>normalizeTitle(c.name)===normalizeTitle(name)))throw Error('Deze collectie bestaat al. Kies de bestaande collectie.');
+   collectionId=run({type:'addCollection',name});
+  }
+  entityId=run({type:'addCollectionMember',collectionId,titleId:t.id});break;
+ }
+ case 'resolveMovieWatchConflict':{
+  const c=data.historyConflicts.find(c=>c.id===action.conflictId);
+  film(c?.aggregateId);
+  entityId=run({type:'resolveDuplicateWatch',conflictId:c.id,action:action.action,...(action.action==='keepOne'?{chosenEventId:action.chosenEventId}:{})});break;
  }
  case 'voidMovieWatch':{const r=data.watchRecords.find(r=>r.id===action.recordId);film(r?.titleId);entityId=run({type:'voidWatch',recordId:r.id});break;}
  default:throw Error('Onbekende filmactie.');
