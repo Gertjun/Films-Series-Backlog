@@ -87,3 +87,18 @@ test('positive JSON equality fast path preserves canonical equality and fallback
  cases.push([d,structuredClone(d)],[d,r]);
  for(const [a,b] of cases){assert.equal(equal(a,b),old(a,b));assert.equal(equal(b,a),old(b,a));}
 });
+
+test('merge does not mutate or alias frozen source snapshots, including identical and legacy paths',()=>{
+ const freeze=x=>{if(x&&typeof x==='object'){for(const v of Object.values(x))freeze(v);Object.freeze(x);}return x;};
+ const left=freeze(performanceFixture('small')),right=freeze(remoteFixture(left));
+ for(const [a,b] of [[left,right],[right,left],[left,left],[left,{appId:'films-series-backlog',schema:1,stage:'foundation'}]]){
+  const beforeA=structuredClone(a),beforeB=structuredClone(b),result=merge(a,b);
+  assert.ok(auditHistory(result).valid);
+  result.mediaTitles[0].title='Changed detached output';
+  result.events.find(e=>e.parentEventIds.length).parentEventIds.push('synthetic mutation');
+  result.watchRecords[0].voided=true;
+  assert.deepEqual(a,beforeA);assert.deepEqual(b,beforeB);
+ }
+ const invalid=structuredClone(left);invalid.events[0].parentEventIds=['50000000-0000-4000-8000-999999999998'];
+ assert.throws(()=>merge(invalid,right),/Ongeldige applicatiekluis/);
+});

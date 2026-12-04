@@ -14,7 +14,16 @@ export function migrate(data){
  const next=emptyDomain();if(data.__pwaSync)next.__pwaSync=structuredClone(data.__pwaSync);return next;
 }
 function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x;}
-function appOnly(d){const x=migrate(d);delete x.__pwaSync;for(const k of COLLECTIONS)x[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return x;}
+// Private synchronous merge input: both snapshots are structurally checked
+// in full, collections are separately sorted without mutating input records.
+// mergeDomain and the identical path both return a fully detached canonical
+// result. Public migrate() still deep-clones as required by its callers.
+function appOnly(d){
+ requireValid(d);
+ const x=emptyDomain();
+ if(!isFoundation(d))for(const k of COLLECTIONS)x[k]=[...d[k]].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ return x;
+}
 export function merge(local,remote){
  const a=appOnly(local),b=appOnly(remote);
  // appOnly yields two validated, sorted domain snapshots with identical

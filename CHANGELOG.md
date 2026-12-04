@@ -1,4 +1,7 @@
 # Changelog
+## 0.33.0 – ontwikkelkandidaat (niet gepubliceerd)
+- WP8.2/8.4 formeel geaccepteerd op 0.31.0. CI #47 225/225 Node, beide Chromiumstappen, grote merge nu voltooid, drie timeouts. Private synchrone merge-inputs na volledige structurele check met afzonderlijk gesorteerde arrays, behoud detached canonical resultaat en publieke migrate-clone; benchmark SHA-256 over identieke canonical bytes in chunks, gelijkwaardigheidsproeven en behoud alle samples/bewijs/deadline. Transportgrens en portabiliteit afzonderlijk gedocumenteerd. Geen Core-, schema- of providerwijziging; nieuwe CI vereist.
+
 ## 0.32.0 – ontwikkelkandidaat (niet gepubliceerd)
 - CI #46 functionele regressies groen, performance vier timeouts. Positieve structurele JSON-gelijkheid zonder canonical-kopieën, met oorspronkelijke fallback; geen gewijzigde conflictregels. Benchmark vermijdt dubbele hashing van dezelfde output en vaste referentie, behoudt drie echte samples, onafhankelijke audit, uploaded-decrypt digest en 45s deadline. WP8.2/8.4 afzonderlijk ter acceptatie op 0.31.0. D33 en volledige capaciteit open; geen Core-, schema- of providerwijziging.
 
