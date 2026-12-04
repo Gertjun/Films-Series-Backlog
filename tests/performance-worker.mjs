@@ -8,7 +8,10 @@ import {performanceFixture,remoteFixture,asOf,scales} from './performance-fixtur
 const [root,size,operation]=process.argv.slice(2);
 const load=p=>import(pathToFileURL(resolve(root,p)).href);
 const {auditHistory}=await load('js/history/projections.js'),{listMedia,mediaFacets}=await load('js/domain/films.js'),{analyzeYear,dashboardSummary}=await load('js/domain/analytics.js'),{merge,migrate}=await load('js/data/foundation.js'),{APP}=await load('js/config.js'),{createVault}=await load('js/core/vault-factory.js'),{createSync}=await load('js/core/sync-factory.js'),{encryptJSON,decryptJSON}=await load('js/core/crypto.js');
+const stage=(message)=>console.error('PERF stage '+JSON.stringify({size,operation,message}));
+stage('fixture-start');
 const d=performanceFixture(size),remote=remoteFixture(d),samples=[],digests=[],sizes=[];
+stage('fixture-ready');
 const canonical=x=>Array.isArray(x)?x.map(canonical):x instanceof Map?[...x].sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const digest=x=>createHash('sha256').update(JSON.stringify(canonical(x))).digest('hex');
 const appOnly=x=>{const y={...x};delete y.__pwaSync;for(const k of Object.keys(y))if(Array.isArray(y[k]))y[k]=[...y[k]].sort((a,b)=>a.id.localeCompare(b.id));return y;};
@@ -22,7 +25,7 @@ async function sample(i){
  if(operation==='merge'){const t=performance.now(),value=merge(d,remote),ms=performance.now()-t;assert.ok(auditHistory(value).valid);assert.equal(digest(appOnly(value)),digest(appOnly(remote)));return {ms,value:appOnly(value)};}
  const storage=memory(),v=createVault({storage,storagePrefix:'perf-fixture-'+i,kdfIterations:APP.kdfIterations,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});
  try{
-  await v.create(password,d);await v.flush();const envelopeBytes=Buffer.byteLength(storage.getItem(v.KEYS.vault));sizes.push(envelopeBytes);
+  stage('create-start '+i);await v.create(password,d);await v.flush();const envelopeBytes=Buffer.byteLength(storage.getItem(v.KEYS.vault));sizes.push(envelopeBytes);stage('create-complete '+i);
   if(operation==='unlock'){v.lock();const t=performance.now();await v.unlockWithPassword(password);const ms=performance.now()-t;assert.equal(digest(appOnly(v.getData())),digest(appOnly(d)));return {ms,value:appOnly(v.getData())};}
   if(operation!=='sync')throw Error('Unknown operation');
   const env={...v.getEnvelope(),payload:await encryptJSON(remote,v.getDataKey())};
@@ -32,6 +35,6 @@ async function sample(i){
   assert.equal(puts,1);const value=appOnly(v.getData());assert.equal(digest(value),digest(appOnly(remote)));assert.equal(digest(appOnly(await decryptJSON(uploaded.payload,v.getDataKey()))),digest(value));return {ms,value};
  }finally{await v.dispose();}
 }
-for(let i=0;i<3;i++){global.gc?.();const x=await sample(i);samples.push(x.ms);digests.push(digest(x.value));}
-assert.equal(new Set(digests).size,1);
+for(let i=0;i<3;i++){stage('sample-start '+i);global.gc?.();const x=await sample(i);stage('sample-operation-and-assertions-complete '+i);samples.push(x.ms);digests.push(digest(x.value));stage('sample-digest-complete '+i);}
+assert.equal(new Set(digests).size,1);stage('final-report');
 console.log(JSON.stringify({version:APP.version,size,operation,counts:scales[size],samples,median:[...samples].sort((a,b)=>a-b)[1],digest:digests[0],encryptedBytes:sizes[0]??null,peakRssKiB:process.resourceUsage().maxRSS,plainBytes:Buffer.byteLength(JSON.stringify(d))}));

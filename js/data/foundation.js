@@ -4,6 +4,7 @@ import {APP_ID,SCHEMA,COLLECTIONS,emptyDomain} from './schema.js';
 import {isFoundation,validatePayload} from './validation.js';
 import {mergeDomain} from './reconciliation.js';
 import {mergeRecovery} from './recovery.js';
+import {equal} from '../history/causality.js';
 export {APP_ID,SCHEMA,validatePayload};
 export const initialData=emptyDomain;
 function requireValid(d){if(!validatePayload(d))throw new Error('Ongeldige applicatiekluis.');}
@@ -16,7 +17,10 @@ function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x
 function appOnly(d){const x=migrate(d);delete x.__pwaSync;for(const k of COLLECTIONS)x[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return x;}
 export function merge(local,remote){
  const a=appOnly(local),b=appOnly(remote);
- if(JSON.stringify(canonical(a))===JSON.stringify(canonical(b)))return canonical(a);
+ // appOnly yields two validated, sorted domain snapshots with identical
+ // root schema. Compare lengths first, then the same canonical equality
+ // per record, avoiding two whole-snapshot JSON strings for unequal data.
+ if(COLLECTIONS.every(k=>a[k].length===b[k].length)&&COLLECTIONS.every(k=>a[k].every((record,i)=>equal(record,b[k][i]))))return canonical(a);
  return mergeDomain(a,b);
 }
 export function reconcilePayload(current,incoming,{operation}){

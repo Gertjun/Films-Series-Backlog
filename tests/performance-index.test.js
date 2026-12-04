@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {performanceFixture,remoteFixture,asOf} from './performance-fixture.mjs';
 import {auditHistory,annualHistory,backlogBreakdownSeries,backlogActivity,viewingObservations} from '../js/history/projections.js';
 import {seriesProgress,seriesEpisodes,seriesProjectionIndex} from '../js/domain/series.js';
-import {merge} from '../js/data/foundation.js';
+import {merge,validatePayload,initialData} from '../js/data/foundation.js';
+import {validateVaultPayload} from '../js/data/vault-validation.js';
+import {isFoundation} from '../js/data/validation.js';
+import {canonical} from '../js/history/causality.js';
 import {dashboardSummary} from '../js/domain/analytics.js';
 import {equal} from '../js/history/causality.js';
 test('indexed display agrees with full per-title projection on independently audited fixture',()=>{
@@ -36,4 +39,35 @@ test('annual batch matches individually audited projections, including reversed 
   assert.equal(annualHistory(bad,options).activity.age.reason,'projectionMismatch');
   assert.equal(annualHistory(bad,options).prior.totals,null);
  }
+});
+
+test('single vault validation boundary agrees with the prior structural plus audit contract',()=>{
+ const valid=performanceFixture('small'),bad=structuredClone(valid),causal=structuredClone(valid);
+ bad.events[1].parentEventIds=['50000000-0000-4000-8000-999999999998'];
+ causal.mediaTitles[0].status='stopped';
+ const reversed=structuredClone(valid);reversed.events.reverse();
+ const legacy={appId:'films-series-backlog',schema:1,stage:'foundation'};
+ const fixtures=[valid,reversed,remoteFixture(valid),bad,causal,initialData(),legacy,{...legacy,extra:true},{...legacy,schema:2},{...legacy,__pwaSync:{version:1,devices:{},deletions:{}}},null,[],{}, {...valid,stage:'foundation'}, {...valid,appId:'other-app'}];
+ for(const d of fixtures){
+  const before=structuredClone(d);
+  assert.equal(validateVaultPayload(d),validatePayload(d)&&(isFoundation(d)||auditHistory(d).valid));
+  assert.deepEqual(d,before);
+ }
+ assert.equal(validateVaultPayload(valid),true);
+ assert.equal(validateVaultPayload(legacy),true);
+ assert.equal(validateVaultPayload(bad),false);
+ assert.equal(validateVaultPayload(causal),false);
+});
+test('bounded snapshot equality preserves canonical identical merge and immutable conflict rejection',()=>{
+ const d=performanceFixture('small'),a=structuredClone(d),b=structuredClone(d);
+ for(const key of Object.keys(b))if(Array.isArray(b[key]))b[key].reverse();
+ const sorted=structuredClone(d);for(const key of Object.keys(sorted))if(Array.isArray(sorted[key]))sorted[key].sort((x,y)=>x.id<y.id?-1:x.id>y.id?1:0);
+ assert.deepEqual(merge(a,b),canonical(sorted));
+ assert.deepEqual(a,d);
+ const tampered=structuredClone(d),e=tampered.events.find(e=>e.kind==='watchRecorded');
+ e.source='import';assert.equal(validatePayload(tampered),true);
+ assert.throws(()=>merge(d,tampered),e=>e.code==='immutableIdentity');
+ assert.throws(()=>merge(tampered,d),e=>e.code==='immutableIdentity');
+ const remote=remoteFixture(d);
+ assert.ok(equal(merge(d,remote),merge(remote,d)));
 });

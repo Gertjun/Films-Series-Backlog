@@ -1,4 +1,7 @@
 # Changelog
+## 0.31.0 – ontwikkelkandidaat (niet gepubliceerd)
+- CI #45: 13/13 gepaarde digests gelijk, vier alleen kandidaat voltooid, vier beide timeout; kleine mock sync +21,3%. Verwijder dubbele structurele validatie aan de app-vaultgrens (volledige audit blijft), vergelijk gevalideerde gesorteerde snapshots per record zonder twee volledige canonical JSON-strings, meetdiagnostiek bij timeouts zonder wijziging deadline, schaal of bewijs. Aangescherpte legacy quota-write/flush-karakterisatie; correcte quotadiagnose en capaciteit open tot officiële D33. Geen Core-, schema- of providerwijziging; nieuwe CI vereist.
+
 ## 0.30.0 – ontwikkelkandidaat (niet gepubliceerd)
 - CI #44 performancejob rood; analyseprojectie met één volledige audit per synchrone batch, bewezen lineaire parentketen fast path met DAG-fallback, lokale tijdzonecache. Nieuwe vergelijking, browserproeven gevulde bibliotheek, systeemthema, virtuele importtimer en echte legacy-quota-karakterisering. Centrale opslagafhankelijkheid D33; geen Corewijziging of capaciteitacceptatie.
 

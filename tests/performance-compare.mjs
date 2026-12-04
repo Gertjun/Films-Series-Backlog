@@ -14,7 +14,7 @@ for(const [si,size] of sizes.entries())for(const [oi,operation] of ops.entries()
  for(const side of (si+oi)%2===0?['baseline','candidate']:['candidate','baseline']){
   const run=spawnSync(process.execPath,['--experimental-default-type=module','--expose-gc','--max-old-space-size=3072',worker,side==='baseline'?baseline:resolve('.'),size,operation],{encoding:'utf8',timeout:45000,killSignal:'SIGKILL',maxBuffer:1024*1024});
   if(run.status===0){try{results[side]=JSON.parse(run.stdout.trim().split('\n').at(-1));}catch{results[side]={error:'invalid output'};}}
-  else results[side]={error:run.error?.code==='ETIMEDOUT'?'timeout 45s':(run.stderr??'').slice(-1600)||String(run.signal??run.status)};
+  else results[side]={error:run.error?.code==='ETIMEDOUT'?'timeout 45s':(run.stderr??'').slice(-1600)||String(run.signal??run.status),lastStages:(run.stderr??'').split('\n').filter(l=>l.startsWith('PERF stage ')).slice(-4)};
   if(results[side].error&&(side==='candidate'||!results[side].error.startsWith('timeout')))failed=true;
  }
  const {baseline:b,candidate:c}=results,identical=b.digest&&c.digest?b.digest===c.digest:null;
