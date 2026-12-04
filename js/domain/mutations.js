@@ -1,0 +1,123 @@
+// Pure command application. The only UI adapter is executeCommand(ctx,...).
+// Existing events are never edited; no clock-based causal ordering.
+import {COLLECTIONS,isTimestamp,isInstant,newIdentity} from '../data/schema.js';
+import {migrate,validatePayload} from '../data/foundation.js';
+const reject=()=>{throw new Error('Ongeldige of niet toegestane domeinmutatie.');};
+const keys=(x,required,optional=[])=>x&&Object.getPrototypeOf(x)===Object.prototype&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
+function check(x,required,optional=[]){if(!keys(x,required,optional))reject();}
+const date=(x={})=>({effectiveAt:x.effectiveAt??null,datePrecision:x.datePrecision??'unknown',timeZone:x.timeZone??null});
+const viewing=x=>({...date(x),durationMinutes:x.durationMinutes??null,durationSource:x.durationSource??'unknown',serviceId:x.serviceId??null});
+const watchPayload=r=>({episodeId:r.episodeId,durationMinutes:r.durationMinutes,durationSource:r.durationSource,serviceId:r.serviceId});
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function heads(events,aggregateId){
+ const same=events.filter(e=>e.aggregateId===aggregateId),used=new Set(same.flatMap(e=>e.parentEventIds));
+ return same.filter(e=>!used.has(e.id)).map(e=>e.id).sort();
+}
+export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newIdentity}={}){
+ if(!isTimestamp(now)||!isInstant(new Date(now).toISOString()))reject();
+ const d=migrate(snapshot),c=structuredClone(command);
+ if(!c||typeof c.type!=='string')reject();
+ const existing=new Set(COLLECTIONS.flatMap(k=>d[k].map(r=>r.id)));
+ const identity=()=>{const r=makeIdentity(now);if(!r||r.createdAt!==now||r.updatedAt!==now||existing.has(r.id))reject();existing.add(r.id);return {...r};};
+ const add=(list,fields)=>{const r={...identity(),...fields};d[list].push(r);return r;};
+ const get=(list,id)=>{const r=d[list].find(x=>x.id===id);if(!r)reject();return r;};
+ const title=id=>{const r=get('mediaTitles',id);if(r.removedAt!==null)reject();return r;};
+ const touch=r=>{r.updatedAt=Math.max(now,r.updatedAt);};
+ const emit=(kind,aggregateId,entityId,watchCycleId=null,payload={},effective={})=>add('events',{eventVersion:1,kind,aggregateId,entityId,watchCycleId,parentEventIds:heads(d.events,aggregateId),recordedAt:new Date(now).toISOString(),...date(effective),source:'manual',payload});
+ const atNow={effectiveAt:new Date(now).toISOString(),datePrecision:'instant',timeZone:null};
+ let entityId=null,changed=true;
+ switch(c.type){
+ case 'addTitle':{
+  check(c,['type','mediaType','title'],['externalIds']);
+  const r=add('mediaTitles',{type:c.mediaType,title:c.title,status:'backlog',favorite:false,priority:0,notes:'',externalIds:c.externalIds??[],removedAt:null});
+  entityId=r.id;emit('titleAdded',r.id,r.id,null,{},atNow);break;
+ }
+ case 'setStatus':case 'setPriority':{
+  const field=c.type==='setStatus'?'status':'priority';check(c,['type','titleId',field]);
+  const r=title(c.titleId);entityId=r.id;if(r[field]===c[field]){changed=false;break;}r[field]=c[field];touch(r);
+  emit(field==='status'?'statusChanged':'priorityChanged',r.id,r.id,null,{[field]:r[field]},atNow);break;
+ }
+ case 'removeTitle':case 'restoreTitle':{
+  check(c,['type','titleId']);const r=get('mediaTitles',c.titleId);entityId=r.id;const remove=c.type==='removeTitle';
+  if(remove===(r.removedAt!==null)){changed=false;break;}r.removedAt=remove?now:null;touch(r);emit(remove?'titleRemoved':'titleRestored',r.id,r.id,null,{},atNow);break;
+ }
+ case 'addSeason':{
+  check(c,['type','titleId','number','special'],['label']);const t=title(c.titleId);
+  const r=add('seasons',{titleId:t.id,number:c.number,label:c.label??null,special:c.special});entityId=r.id;
+  // Catalog coverage is not yet known. Never fabricate a denominator.
+  emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
+ }
+ case 'addEpisode':{
+  check(c,['type','seasonId','number'],['label','releaseDay','runtimeMinutes']);const s=get('seasons',c.seasonId),t=title(s.titleId);
+  const r=add('episodes',{seasonId:s.id,number:c.number,label:c.label??null,releaseDay:c.releaseDay??null,runtimeMinutes:c.runtimeMinutes??null});entityId=r.id;
+  emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
+ }
+ case 'startCycle':{
+  check(c,['type','titleId'],['startedAt']);const t=title(c.titleId);
+  if(d.watchCycles.some(r=>r.titleId===t.id&&r.status==='active'))reject();
+  const number=1+d.watchCycles.filter(r=>r.titleId===t.id).reduce((max,r)=>Math.max(max,r.number),0);
+  const r=add('watchCycles',{titleId:t.id,number,status:'active',startedAt:c.startedAt??null,completedAt:null});entityId=r.id;
+  emit('watchCycleStarted',t.id,r.id,r.id,{},r.startedAt===null?{}:{effectiveAt:r.startedAt,datePrecision:'instant',timeZone:null});break;
+ }
+ case 'completeCycle':{
+  check(c,['type','cycleId'],['completedAt']);const r=get('watchCycles',c.cycleId);title(r.titleId);
+  if(r.status!=='active')reject();r.completedAt=c.completedAt??null;
+  if(r.startedAt!==null&&r.completedAt!==null&&r.completedAt<r.startedAt)reject();
+  r.status='completed';touch(r);entityId=r.id;emit('watchCycleCompleted',r.titleId,r.id,r.id,{},r.completedAt===null?{}:{effectiveAt:r.completedAt,datePrecision:'instant',timeZone:null});break;
+ }
+ case 'recordWatch':{
+  check(c,['type','cycleId'],['episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId']);
+  const cycle=get('watchCycles',c.cycleId);title(cycle.titleId);if(cycle.status!=='active')reject();
+  const r=add('watchRecords',{titleId:cycle.titleId,cycleId:cycle.id,episodeId:c.episodeId??null,...viewing(c),voided:false});entityId=r.id;
+  emit('watchRecorded',r.titleId,r.id,r.cycleId,watchPayload(r),r);break;
+ }
+ case 'correctWatch':case 'voidWatch':{
+  check(c,['type','recordId'],c.type==='correctWatch'?['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId']:[]);
+  const r=get('watchRecords',c.recordId);title(r.titleId);if(r.voided)reject();entityId=r.id;
+  // Exactly one latest event for this watch record; never choose by timestamp.
+  // An aggregate event can intervene; traverse ancestor paths from aggregate heads.
+  const byId=new Map(d.events.map(e=>[e.id,e])),seen=new Set(),latest=new Set(),stack=heads(d.events,r.titleId);
+  while(stack.length){const id=stack.pop();if(seen.has(id))continue;seen.add(id);const e=byId.get(id);if(!e)reject();if(e.entityId===r.id&&['watchRecorded','watchCorrected','watchVoided'].includes(e.kind)){latest.add(id);continue;}stack.push(...e.parentEventIds);}
+  if(latest.size!==1)reject();const target=[...latest][0];
+  if(c.type==='voidWatch'){r.voided=true;touch(r);emit('watchVoided',r.titleId,r.id,r.cycleId,{targetEventId:target},atNow);}
+  else {const next=viewing({...r,...c});if(equal(viewing(r),next)){changed=false;break;}Object.assign(r,next);touch(r);emit('watchCorrected',r.titleId,r.id,r.cycleId,watchPayload(r),r);}
+  break;
+ }
+ case 'setRating':{
+  check(c,['type','titleId','score'],['cycleId']);const t=title(c.titleId),cycleId=c.cycleId??null;
+  let r=d.ratings.find(x=>x.titleId===t.id&&x.cycleId===cycleId);
+  if(r&&r.score===c.score){entityId=r.id;changed=false;break;}
+  if(r){r.score=c.score;touch(r);}else r=add('ratings',{titleId:t.id,cycleId,score:c.score});
+  entityId=r.id;emit('ratingChanged',t.id,r.id,cycleId,{score:r.score},atNow);break;
+ }
+ case 'addService':{
+  check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription});entityId=r.id;break;
+ }
+ case 'addCollection':{
+  check(c,['type','name']);const r=add('collections',{name:c.name});entityId=r.id;break;
+ }
+ case 'addCollectionMember':{
+  check(c,['type','collectionId','titleId']);title(c.titleId);get('collections',c.collectionId);
+  const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);if(old){changed=false;entityId=old.id;break;}
+  entityId=add('collectionMembers',{collectionId:c.collectionId,titleId:c.titleId}).id;break;
+ }
+ default:reject();
+ }
+ if(!validatePayload(d))reject();
+ const newEventIds=d.events.slice(snapshot.events?.length??0).map(e=>e.id);
+ return {data:d,entityId,changed,eventIds:newEventIds};
+}
+// Core's ctx.update serializes commands and confirms only after persist.
+// Do not retry a command after an uncertain write: retry the exact Core snapshot.
+export async function executeCommand(ctx,command){
+ if(!ctx||typeof ctx.update!=='function'||typeof ctx.getStorageStatus!=='function')reject();
+ const input=structuredClone(command);let result;
+ await ctx.update(draft=>{
+  const status=ctx.getStorageStatus();
+  if(status.pending)throw new Error('Los eerst de openstaande opslagfout op.');
+  result=applyCommand(draft,input);
+  return result.data;
+ });
+ if(!result)reject();
+ return {entityId:result.entityId,changed:result.changed,eventIds:[...result.eventIds]};
+}

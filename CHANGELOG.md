@@ -1,4 +1,7 @@
 # Changelog
+## 0.4.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Gecontroleerde domeincommando's en append-only events, correctie/intrekking, onafhankelijke kijkrondes, datumprecisie, Core-contextadapter en opslagretryproeven. Reconciliatie van divergente snapshots nog geblokkeerd.
+
 ## 0.3.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Schema 1 domeinvorm, migratie van lege foundation, twaalf collecties, UUID-identiteit, referentiële en structurele eventvalidatie. Afwijkende domeinsnapshots en fysieke verwijderingen voorlopig fail-closed tot WP2.4–2.6.
 

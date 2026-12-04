@@ -29,3 +29,7 @@ Appversie 0.2.0 en worker cache gelijk; Core opt-in aangesloten op bestaande str
 
 ## WP2.1 / WP2.2 – domeinschema en identiteit
 Officiële Core-integratie op c092bfae6d182ba90f1a2e2522fe72ee1019a195, [CI 47280664660](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47280664660), 24/24 en Chromium groen. Nieuwe bundel v0.3.0: [schema en validatie](phase-2-schema.md). Strikt lege foundation migreert deterministisch naar schema 1 stage domain; twaalf collecties, UUID v4, referentiële integriteit, gevalideerde tijdvelden en minimale events. Uitdrukkelijk nog geen domeinmutaties of automatische samenvoeging van divergente snapshots. Nieuwe CI vereist.
+
+
+## WP2.3 – domeinmutaties
+WP2.1/2.2 technische tussenmijlpaal [CI 47285750172](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47285750172), 57/57. WP2.3 kandidaat v0.4.0, [mutatiecontract](phase-2-mutations.md), nieuwe CI vereist. WP2.4–2.6 blijven open; geen UI-mutatieroute in deze bundel.
