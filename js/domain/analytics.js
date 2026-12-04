@@ -1,8 +1,9 @@
 // Read-only analytics. No data migration, writes, inferred viewing dates or
 // retrospective genre labels. Historical stock and observed viewing differ.
 import {isInstant,isDay,TITLE_STATUSES} from '../data/schema.js';
-import {backlogBreakdownSeries,viewingObservations} from '../history/projections.js';
+import {backlogBreakdownSeries,backlogActivity,viewingObservations} from '../history/projections.js';
 import {serviceLabel} from './services.js';
+import {seriesProgress,seriesEpisodes} from './series.js';
 const DAY=86400000;
 function calendar(zone){
  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -37,6 +38,7 @@ function addGroup(map,key,label,r){
  else if(label<map.get(key).label)map.get(key).label=label;
  add(map.get(key),r);
 }
+function ratingSummary(values){const known=values.filter(x=>x!==null);return {ratedCount:known.length,unratedCount:values.length-known.length,average:known.length?known.reduce((a,b)=>a+b,0)/known.length:null,distribution:Array.from({length:21},(_,i)=>({score:i/2,count:known.filter(x=>x===i/2).length}))};}
 const rows=map=>[...map.values()].sort((a,b)=>b.watchCount-a.watchCount||a.label.localeCompare(b.label,'nl')||a.key.localeCompare(b.key));
 export function analyzeYear(data,{year,asOf=new Date().toISOString(),zone='Europe/Amsterdam'}={}){
  if(!isInstant(asOf))throw Error('Ongeldig meetmoment.');
@@ -51,12 +53,15 @@ export function analyzeYear(data,{year,asOf=new Date().toISOString(),zone='Europ
  }
  const view=viewingObservations(data,{from,to,zone});
  const stock=backlogBreakdownSeries(data,months.map(m=>m.at));
- for(let i=0;i<months.length;i++)months[i].backlog=stock[i];
- if(!view.totals)return {year,from,to,zone,asOf,coverage:view.coverage,totals:null,months,groups:null,inventory:null,ratings:null};
+ const activity=backlogActivity(data,months.map(m=>({start:m.from==='0001-01-01'?'0001-01-03T00:00:00.000Z':new Date(Date.parse(calendarBoundary(m.from,zone))-1).toISOString(),end:m.at})),months.at(-1).at);
+ if(from==='0001-01-01')activity.flows[0]={coverage:'unknown',reason:'calendarBoundary',byType:null};
+ for(let i=0;i<months.length;i++){months[i].backlog=stock[i];months[i].flow=activity.flows[i];}
+ if(!view.totals)return {year,from,to,zone,asOf,coverage:view.coverage,totals:null,months,groups:null,inventory:null,ratings:null,backlogAge:null,roundRatings:null,behavior:null,comparison:null};
  const titles=new Map(data.mediaTitles.map(t=>[t.id,t])),services=new Map(),genres=new Map(),series=new Map(),cycles=new Map();
  const episodeMap=new Map(data.episodes.map(e=>[e.id,e])),seasonMap=new Map(data.seasons.map(s=>[s.id,s])),seasons=new Map();
  const totals={...blank(),unknownDateCount:view.totals.unknownDateCount,ambiguousDateCount:view.totals.ambiguousDateCount,excludedConflictCount:view.totals.excludedConflictCount};
  const monthMap=new Map(months.map(m=>[m.month,m]));
+ const behavior=summarizeBehavior(view.rows);
  for(const m of months)m.viewing=blank();
  for(const {record:r,day} of view.rows){
   add(totals,r);add(monthMap.get(day.slice(0,7)).viewing,r);
@@ -78,8 +83,70 @@ export function analyzeYear(data,{year,asOf=new Date().toISOString(),zone='Europ
  const blocked=new Set(data.historyConflicts.filter(c=>c.kind==='status'&&c.state==='open').map(c=>c.aggregateId));
  const active=data.mediaTitles.filter(t=>t.removedAt===null);
  for(const t of active){if(blocked.has(t.id))inventory.conflictCount++;else inventory[t.type][t.status]++;}
+ const age=activity.age;
+ const ageAt=months.at(-1).at;
+ const backlogAge={...age,at:ageAt,rows:age.rows?.map(r=>({...r,label:titles.get(r.titleId).title,days:r.enteredAt===null?null:Math.floor((Date.parse(ageAt)-Date.parse(r.enteredAt))/DAY)})).sort((a,b)=>(b.days??-1)-(a.days??-1)||a.titleId.localeCompare(b.titleId))??null};
  const currentRatings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
- const rated=active.map(t=>currentRatings.get(t.id)??null),known=rated.filter(x=>x!==null);
- const ratings={ratedCount:known.length,unratedCount:rated.length-known.length,average:known.length?known.reduce((a,b)=>a+b,0)/known.length:null,distribution:Array.from({length:21},(_,i)=>({score:i/2,count:known.filter(x=>x===i/2).length}))};
- return {year,from,to,zone,asOf,coverage:'observedOnly',totals,months,groups:{services:rows(services),genres:rows(genres),series:rows(series),seasons:rows(seasons),cycles:rows(cycles)},inventory,ratings};
+ const ratings=ratingSummary(active.map(t=>currentRatings.get(t.id)??null));
+ const activeIds=new Set(active.map(t=>t.id)),roundScores=new Map(data.ratings.filter(r=>r.cycleId!==null).map(r=>[r.cycleId,r.score]));
+ const roundRatings=ratingSummary(data.watchCycles.filter(c=>activeIds.has(c.titleId)).map(c=>roundScores.get(c.id)??null));
+ const comparison=compareViewing(data,year,to,zone,view);
+ return {year,from,to,zone,asOf,coverage:'observedOnly',totals,months,groups:{services:rows(services),genres:rows(genres),series:rows(series),seasons:rows(seasons),cycles:rows(cycles)},inventory,ratings,backlogAge,roundRatings,behavior,comparison};
+}
+
+function summarizeBehavior(observations){
+ const days=new Set(),titles=new Set(),episodes=new Set(),cycles=new Set();
+ const weekdays=Array.from({length:7},(_,i)=>({weekday:i+1,...blank()}));
+ for(const {record:r,day} of observations){days.add(day);titles.add(r.titleId);cycles.add(r.cycleId);if(r.episodeId!==null)episodes.add(r.episodeId);add(weekdays[(new Date(day+'T00:00:00.000Z').getUTCDay()+6)%7],r);}
+ return {viewingDays:days.size,distinctTitles:titles.size,distinctEpisodes:episodes.size,distinctCycles:cycles.size,weekdays};
+}
+function observedTotals(view){
+ if(!view.totals)return null;
+ const t={...blank(),unknownDateCount:view.totals.unknownDateCount,ambiguousDateCount:view.totals.ambiguousDateCount,excludedConflictCount:view.totals.excludedConflictCount};
+ for(const {record:r} of view.rows)add(t,r);
+ return t;
+}
+function compareViewing(data,year,to,zone,selected){
+ if(year===1)return null;
+ const otherYear=String(year-1).padStart(4,'0'),from=otherYear+'-01-01';
+ // Leap day has no exact prior-year counterpart. Use Feb 28 and disclose
+ // the different endpoint; never extend to March 1 or fabricate a day.
+ let otherTo=otherYear+to.slice(4);
+ if(!isDay(otherTo))otherTo=otherYear+'-02-28';
+ const prior=viewingObservations(data,{from,to:otherTo,zone});
+ const current=observedTotals(selected),previous=observedTotals(prior);
+ return {current:{from:monthStart(year,1),to,totals:current},previous:{from,to:otherTo,totals:previous}};
+}
+const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl')||a.id.localeCompare(b.id);
+// A lightweight current dashboard deliberately does not replay annual stock
+// flows. Current audited snapshot and observed annual viewing are different
+// from proven historical coverage. Never infer a provider catalog.
+export function dashboardSummary(data,{asOf=new Date().toISOString(),zone='Europe/Amsterdam'}={}){
+ if(!isInstant(asOf))throw Error('Ongeldig meetmoment.');
+ const day=analysisDay(Date.parse(asOf),zone),year=day.slice(0,4);
+ const observations=viewingObservations(data,{from:year+'-01-01',to:day,zone});
+ if(!observations.totals)return null;
+ const active=data.mediaTitles.filter(t=>t.removedAt===null);
+ const conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
+ const clean=active.filter(t=>!conflicted.has(t.id));
+ const counts={movieBacklog:0,seriesBacklog:0,movieInProgress:0,seriesInProgress:0,conflicts:active.length-clean.length};
+ for(const t of clean){
+  if(t.status==='backlog')counts[t.type==='movie'?'movieBacklog':'seriesBacklog']++;
+  if(t.status==='inProgress')counts[t.type==='movie'?'movieInProgress':'seriesInProgress']++;
+ }
+ const titleRef=t=>({id:t.id,title:t.title,type:t.type,priority:t.priority,status:t.status});
+ const ongoing=clean.filter(t=>['inProgress','paused'].includes(t.status)).sort((a,b)=>b.priority-a.priority||titleOrder(a,b)).map(t=>{
+  if(t.type==='movie')return {...titleRef(t),next:null};
+  const progress=seriesProgress(data,t.id,{day}),ep=seriesEpisodes(data,t.id).find(e=>e.id===progress.nextEpisodeId);
+  return {...titleRef(t),next:!progress.conflict&&ep?{season:ep.seasonNumber,episode:ep.number,label:ep.label}:null,catalogComplete:progress.catalogComplete,conflict:progress.conflict};
+ });
+ const recent=[...active].sort((a,b)=>b.createdAt-a.createdAt||titleOrder(a,b)).slice(0,10).map(t=>({...titleRef(t),createdAt:t.createdAt,conflict:conflicted.has(t.id)}));
+ const priorities=clean.filter(t=>t.status==='backlog'&&t.priority>0).sort((a,b)=>b.priority-a.priority||titleOrder(a,b)).slice(0,10).map(titleRef);
+ const upcoming=[];
+ for(const t of clean.filter(t=>t.type==='series')){
+  const progress=seriesProgress(data,t.id,{day});if(progress.conflict)continue;
+  for(const ep of seriesEpisodes(data,t.id))if(ep.archived!==true&&!ep.seasonArchived&&!ep.special&&ep.releaseDay!==null&&ep.releaseDay>day)upcoming.push({...titleRef(t),episodeId:ep.id,season:ep.seasonNumber,episode:ep.number,releaseDay:ep.releaseDay});
+ }
+ upcoming.sort((a,b)=>a.releaseDay.localeCompare(b.releaseDay)||a.title.localeCompare(b.title,'nl')||a.id.localeCompare(b.id)||a.season-b.season||a.episode-b.episode||a.episodeId.localeCompare(b.episodeId));
+ return {day,zone,year,counts,viewing:observedTotals(observations),ongoing:ongoing.slice(0,10),recent,priorities,upcoming:upcoming.slice(0,10)};
 }

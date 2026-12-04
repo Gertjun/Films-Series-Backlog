@@ -60,3 +60,5 @@
 .analysis-bar-segments{display:flex;height:18px;}
 .analysis-actual{background:var(--accent);}
 .analysis-estimate{background:repeating-linear-gradient(135deg,var(--text) 0 2px,var(--surface-2) 2px 5px);}
+
+.dashboard-row{width:100%;text-align:left;overflow-wrap:anywhere;}

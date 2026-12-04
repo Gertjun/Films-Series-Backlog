@@ -1,6 +1,8 @@
 import { h } from './core/dom.js';
 import { card, emptyState } from './core/ui.js';
 import { APP } from './config.js';
+import { renderHistory } from './screens/history.js';
+import { renderDashboard } from './screens/dashboard.js';
 import { renderAnalysis } from './screens/analysis.js';
 import { renderMetadataPreview } from './screens/metadata-preview.js';
 import { renderLibrary,captureLibraryState } from './screens/library.js';
@@ -38,14 +40,20 @@ export const app = {
     if(ctx.screen==='analysis'){renderAnalysis(root,ctx);if(libraryState)root.append(libraryState);return;}
     const texts = {
       library: ['Nog geen titels','Films en series toevoegen wordt beschikbaar na de volgende ontwikkelfasen.'],
-      history: ['Nog geen kijkgeschiedenis','Kijkregistratie wordt pas na het gevalideerde gegevensmodel beschikbaar.'],
     };
-    if (ctx.screen === 'overview') {
+    const openTitle=id=>{
+      if(ctx.getExternalRequestSignal().aborted||!ctx.data.mediaTitles.some(t=>t.id===id))return;
+      let node=root.querySelector('[data-library-state]');
+      if(!node){node=h('div',{hidden:true,dataset:{libraryState:'{}'}});root.append(node);}
+      const state=JSON.parse(node.dataset.libraryState);
+      node.dataset.libraryState=JSON.stringify({...state,selected:id});
+      ctx.go('library');
+    };
+    if(ctx.screen==='history'){
+      root.replaceChildren(...renderHistory(ctx.data,openTitle));
+    }else if(ctx.screen==='overview'){
       root.replaceChildren(
-        card('Films & Series Backlog', h('p',{class:'muted'},'De persoonlijke film- en seriebibliotheek is in ontwikkeling.')),
-        h('div',{class:'media-summary-grid'}, ...['Films in backlog','Series in backlog','Series bezig','Kijktijd dit jaar'].map(label =>
-          h('section',{class:'card card-pad media-summary'},h('h2',{class:'card-title'},label),h('p',{class:'media-summary-value'},'—'),h('p',{class:'hint'},'Nog niet beschikbaar')))),
-        card('Verder kijken',emptyState('Nog geen kijkgegevens','De bibliotheek wordt in een volgende fase beschikbaar.')),
+        ...renderDashboard(ctx.data,openTitle),
         card('Externe metadata',h('p',{class:'hint'},'TMDB is uitgeschakeld. Actuele streamingbeschikbaarheid is onbekend; je eigen kijkdiensten en kijkmomenten zijn offline beschikbaar.'),renderMetadataPreview(()=>ctx.getExternalRequestSignal())),
         card('Weergave',themeControl())
       );

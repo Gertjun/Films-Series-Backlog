@@ -92,3 +92,61 @@ test('possible duplicates excluded, forged projections fail closed without stati
  const d=merge(a.data,b.data),r=report(d);assert.equal(r.totals.watchCount,0);assert.equal(r.totals.excludedConflictCount,2);assert.deepEqual(r.groups.services,[]);
  const forged=structuredClone(d);forged.watchRecords[0].durationMinutes=91;assert.equal(auditHistory(forged).valid,false);const x=report(forged);assert.equal(x.totals,null);assert.equal(x.groups,null);assert.ok(x.months.every(m=>m.backlog.byType===null));
 });
+
+test('gross inflow and outflow include repeated transitions at the same causal instant',()=>{
+ const s=fixture();s.cmd('initializeHistory',{},'2025-12-31T10:00:00.000Z');
+ const m=s.cmd('addTitle',{mediaType:'movie',title:'Film'},at(1,2));
+ s.cmd('setStatus',{titleId:m,status:'watched'},at(1,3));s.cmd('setStatus',{titleId:m,status:'backlog'},at(1,3));
+ s.cmd('removeTitle',{titleId:m},at(2,1));s.cmd('restoreTitle',{titleId:m},at(2,2));
+ const t=s.cmd('addTitle',{mediaType:'series',title:'Serie'},at(2,3));s.cmd('setStatus',{titleId:t,status:'paused'},at(3,1));
+ const r=report(s.data);
+ assert.deepEqual(r.months.map(m=>m.flow.byType),[
+ {movie:{inflow:2,outflow:1},series:{inflow:0,outflow:0}},
+ {movie:{inflow:1,outflow:1},series:{inflow:1,outflow:0}},
+ {movie:{inflow:0,outflow:0},series:{inflow:0,outflow:1}},
+ {movie:{inflow:0,outflow:0},series:{inflow:0,outflow:0}}]);
+ assert.equal(r.backlogAge.rows.length,1);assert.equal(r.backlogAge.rows[0].enteredAt,at(2,2));assert.equal(r.backlogAge.rows[0].days,72);
+ const d=structuredClone(s.data);d.events.reverse();assert.deepEqual(report(d),r);
+});
+test('stock recovery does not invent gross flow or age through a history gap',()=>{
+ const s=fixture();s.cmd('initializeHistory',{},'2025-12-31T10:00:00.000Z');const t=s.cmd('addTitle',{mediaType:'movie',title:'Film'},at(1,2));
+ s.cmd('markHistoryGap',{},at(2,1));s.cmd('reestablishCoverage',{confirm:true},at(2,3));
+ let r=report(s.data);assert.equal(r.months[1].backlog.coverage,'known');assert.equal(r.months[1].flow.coverage,'unknown');assert.equal(r.backlogAge.rows[0].enteredAt,null);
+ s.cmd('setStatus',{titleId:t,status:'watched'},at(3,1));s.cmd('setStatus',{titleId:t,status:'backlog'},at(3,2));r=report(s.data);
+ assert.equal(r.months[2].flow.byType.movie.inflow,1);assert.equal(r.backlogAge.rows[0].enteredAt,at(3,2));
+});
+test('causal clock inversion within otherwise known period prevents gross flow',()=>{
+ const s=fixture();s.cmd('initializeHistory',{},'2025-12-31T10:00:00.000Z');const t=s.cmd('addTitle',{mediaType:'movie',title:'Film'},at(1,2));
+ s.cmd('setStatus',{titleId:t,status:'watched'},at(2,3));s.cmd('setStatus',{titleId:t,status:'backlog'},at(2,2));
+ const r=report(s.data);assert.equal(r.months[1].backlog.coverage,'known');assert.equal(r.months[1].flow.reason,'causalTimeAmbiguity');assert.equal(r.backlogAge.rows[0].enteredAt,null);
+});
+test('a same-time concurrent stock change never selects an arbitrary ordering',()=>{
+ const s=fixture();s.cmd('initializeHistory',{},'2025-12-31T10:00:00.000Z');const t=s.cmd('addTitle',{mediaType:'movie',title:'Film'},at(1,2));
+ const a=fixture(s.data,100),b=fixture(s.data,200);a.cmd('setStatus',{titleId:t,status:'watched'},at(2,1));b.cmd('setStatus',{titleId:t,status:'watched'},at(2,1));
+ const r=report(merge(a.data,b.data));assert.equal(r.months[1].backlog.coverage,'known');assert.equal(r.months[1].flow.reason,'simultaneousStockAmbiguity');
+});
+
+test('year comparison uses matching elapsed calendar period and separate known duration counts',()=>{
+ const s=fixture();const t=s.cmd('addTitle',{mediaType:'movie',title:'Film'}),c=s.cmd('startCycle',{titleId:t});
+ dayWatch(s,c,'2025-03-01',{durationMinutes:50,durationSource:'actual'});
+ dayWatch(s,c,'2025-05-01',{durationMinutes:99,durationSource:'actual'});
+ dayWatch(s,c,'2026-03-01',{durationMinutes:80,durationSource:'estimate'});
+ const r=report(s.data);assert.equal(r.comparison.previous.to,'2025-04-15');assert.equal(r.comparison.previous.totals.actualMinutes,50);assert.equal(r.comparison.current.totals.actualCount,0);assert.equal(r.comparison.current.totals.estimatedMinutes,80);
+ const leap=analyzeYear(s.data,{year:2024,asOf:'2024-02-29T12:00:00.000Z'});assert.equal(leap.comparison.previous.to,'2023-02-28');
+ assert.equal(analyzeYear(s.data,{year:2025,asOf}).comparison.previous.to,'2024-12-31');
+});
+test('distinct viewing days, titles, episodes and cycles do not collapse watch registrations; round ratings separate',()=>{
+ const s=fixture(),t=s.cmd('addTitle',{mediaType:'series',title:'Serie'}),season=s.cmd('addSeason',{titleId:t,number:1,special:false}),ep=s.cmd('addEpisode',{seasonId:season,number:1}),c=s.cmd('startCycle',{titleId:t});
+ dayWatch(s,c,'2026-02-02',{episodeId:ep});dayWatch(s,c,'2026-02-02',{episodeId:ep});dayWatch(s,c,'2026-02-03',{episodeId:ep});
+ s.cmd('setRating',{titleId:t,score:9});s.cmd('setRating',{titleId:t,cycleId:c,score:0});
+ const r=report(s.data);assert.equal(r.totals.watchCount,3);assert.equal(r.behavior.viewingDays,2);assert.equal(r.behavior.distinctTitles,1);assert.equal(r.behavior.distinctEpisodes,1);assert.equal(r.behavior.distinctCycles,1);assert.equal(r.behavior.weekdays[0].watchCount,2);assert.equal(r.behavior.weekdays[1].watchCount,1);assert.equal(r.ratings.average,9);assert.equal(r.roundRatings.average,0);
+});
+test('dashboard current inventory, priority, known next and upcoming episodes are manual and read-only',async()=>{
+ const {dashboardSummary}=await import('../js/domain/analytics.js');
+ const s=fixture(),m=s.cmd('addTitle',{mediaType:'movie',title:'Film'}),t=s.cmd('addTitle',{mediaType:'series',title:'Serie'}),season=s.cmd('addSeason',{titleId:t,number:1,special:false});
+ const ep=s.cmd('addEpisode',{seasonId:season,number:1,releaseDay:'2026-01-02'}),future=s.cmd('addEpisode',{seasonId:season,number:2,releaseDay:'2026-05-01'});
+ s.cmd('setPriority',{titleId:m,priority:4});s.cmd('setStatus',{titleId:t,status:'inProgress'});const c=s.cmd('startCycle',{titleId:t});
+ const before=structuredClone(s.data),d=dashboardSummary(s.data,{asOf});assert.deepEqual(s.data,before);assert.equal(d.counts.movieBacklog,1);assert.equal(d.counts.seriesInProgress,1);assert.equal(d.priorities[0].id,m);assert.equal(d.ongoing[0].next.episode,1);assert.equal(d.ongoing[0].catalogComplete,false);assert.equal(d.upcoming[0].episodeId,future);
+ dayWatch(s,c,'2026-02-02',{episodeId:ep,durationMinutes:42,durationSource:'actual'});
+ const after=dashboardSummary(s.data,{asOf});assert.equal(after.viewing.actualMinutes,42);assert.equal(after.ongoing[0].next,null);
+});

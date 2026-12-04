@@ -144,7 +144,7 @@ export function auditHistory(data){
 const unknown=(at,reason)=>({at,coverage:'unknown',reason,counts:null,total:null});
 // A known initial checkpoint is only created on an empty domain. No inferred zero
 // before it; a gap is never automatically closed by a later event.
-function backlogAtAudited(data,at,ci,conflicts,types){
+function backlogAtAudited(data,at,ci,conflicts,types,members=null){
  const boundary=data.historyCheckpoints.filter(c=>c.recordedAt<=at);
  const rebases=boundary.filter(c=>c.reason==='restore'&&c.coverage==='known').sort((a,b)=>compareId(b.recordedAt,a.recordedAt)||compareId(a.id,b.id));
  const starts=boundary.filter(c=>c.reason==='initial'&&c.coverage==='known');
@@ -171,7 +171,7 @@ function backlogAtAudited(data,at,ci,conflicts,types){
   if(!events.some(e=>e.kind==='titleAdded'))return unknown(at,'missingTitleOrigin');
   const p=titleProjection(events,ci,conflicts);
   if(!p.valid||p.status===null)return unknown(at,'historicalConflict');
-  if(p.removedAt===null){counts[p.status]++;byType[types.get(id)][p.status]++;}
+  if(p.removedAt===null){counts[p.status]++;byType[types.get(id)][p.status]++;if(p.status==='backlog')members?.add(id);}
  }
  return {at,coverage:'known',reason:null,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),byType};
 }
@@ -185,6 +185,79 @@ export function backlogBreakdownSeries(data,instants){
 }
 export function backlogSeries(data,instants){return backlogBreakdownSeries(data,instants).map(({byType,...p})=>p);}
 export function backlogAt(data,at){return backlogSeries(data,[at])[0];}
+// Gross stock transitions, not differences between monthly closing balances.
+// Replay only within a proven continuous interval. At equal recorded time,
+// a causal chain can establish intermediate transitions; incomparable
+// membership events cannot be ordered by UUID or by an arbitrary array order.
+const stockKinds=['titleAdded','titleRemoved','titleRestored','statusChanged'];
+const isStockEvent=(e,conflicts)=>stockKinds.includes(e.kind)||(e.kind==='conflictResolved'&&conflicts.get(e.payload.conflictId)?.kind==='status');
+const stockState=(events,ci,conflicts)=>{
+ if(!events.length)return false;
+ const p=titleProjection(events,ci,conflicts);
+ return p.valid&&p.status!==null?p.removedAt===null&&p.status==='backlog':null;
+};
+const flowUnknown=reason=>({coverage:'unknown',reason,byType:null});
+const emptyFlow=()=>Object.fromEntries(['movie','series'].map(t=>[t,{inflow:0,outflow:0}]));
+function replayStock(data,start,end,ci,conflicts,types,{initialMembers=null}={}){
+ const before=new Set(),after=new Set();
+ const opening=backlogAtAudited(data,start,ci,conflicts,types,before);
+ const closing=backlogAtAudited(data,end,ci,conflicts,types,after);
+ if(opening.coverage!=='known')return flowUnknown(opening.reason);
+ if(closing.coverage!=='known')return flowUnknown(closing.reason);
+ // A restore checkpoint can prove a new stock, but cannot prove intervening
+ // transitions. Do not infer gross flow across any additional checkpoint.
+ if(data.historyCheckpoints.some(c=>c.recordedAt>start&&c.recordedAt<=end))return flowUnknown('historyGap');
+ const events=data.events.filter(e=>e.aggregateId!==null&&!COLLECTION_EVENT_KINDS.includes(e.kind)&&!SERVICE_EVENT_KINDS.includes(e.kind));
+ // A child recorded before its parent makes every overlapping cut uncertain,
+ // even if the opening and closing balances themselves happen to be known.
+ if(events.some(e=>e.recordedAt<=end&&e.parentEventIds.some(id=>{const parent=ci.index.get(id);return parent.recordedAt>e.recordedAt&&parent.recordedAt>start;})))return flowUnknown('causalTimeAmbiguity');
+ const flows=emptyFlow(),entries=new Map([...before].map(id=>[id,initialMembers?.get(id)??null]));
+ const changed=group(events.filter(e=>e.recordedAt>start&&e.recordedAt<=end),e=>e.aggregateId);
+ const all=group(events,e=>e.aggregateId);
+ for(const [id,delta] of changed){
+  let seen=(all.get(id)??[]).filter(e=>e.recordedAt<=start),active=before.has(id);
+  const buckets=group(delta,e=>e.recordedAt);
+  const step=(next,at)=>{
+   if(next===null)return false;
+   if(next!==active){const type=types.get(id);flows[type][next?'inflow':'outflow']++;if(next)entries.set(id,at);else entries.delete(id);active=next;}
+   return true;
+  };
+  for(const [at,bucket] of [...buckets].sort((a,b)=>compareId(a[0],b[0]))){
+   const relevant=bucket.filter(e=>isStockEvent(e,conflicts));
+   if(relevant.length>1){
+    // Require a total causal order for simultaneous membership changes.
+    if(relevant.some((e,i)=>relevant.slice(i+1).some(f=>!ci.precedes(e.id,f.id)&&!ci.precedes(f.id,e.id))))return flowUnknown('simultaneousStockAmbiguity');
+    relevant.sort((a,b)=>ci.precedes(a.id,b.id)?-1:ci.precedes(b.id,a.id)?1:0);
+    for(const e of relevant){
+     const prefix=bucket.filter(f=>f.id===e.id||ci.precedes(f.id,e.id));
+     if(!step(stockState([...seen,...prefix],ci,conflicts),at))return flowUnknown('historicalConflict');
+    }
+   }
+   seen.push(...bucket);
+   if(!step(stockState(seen,ci,conflicts),at))return flowUnknown('historicalConflict');
+  }
+  if(active!==after.has(id))return flowUnknown('projectionMismatch');
+ }
+ for(const type of ['movie','series'])if(opening.byType[type].backlog+flows[type].inflow-flows[type].outflow!==closing.byType[type].backlog)return flowUnknown('projectionMismatch');
+ return {coverage:'known',reason:null,byType:flows,entries};
+}
+export function backlogActivity(data,periods,asOf){
+ if(!isInstant(asOf)||!Array.isArray(periods)||periods.some(p=>!isInstant(p.start)||!isInstant(p.end)||p.start>p.end||p.end>asOf))throw Error('Ongeldige stroomperiode.');
+ const unavailable=reason=>({flows:periods.map(()=>flowUnknown(reason)),age:{coverage:'unknown',reason,rows:null}});
+ if(!auditHistory(data).valid)return unavailable('projectionMismatch');
+ const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c])),types=new Map(data.mediaTitles.map(t=>[t.id,t.type]));
+ const flows=periods.map(({start,end})=>{const {entries,...flow}=replayStock(data,start,end,ci,conflicts,types);return flow;});
+ const members=new Set(),stock=backlogAtAudited(data,asOf,ci,conflicts,types,members);
+ if(stock.coverage!=='known')return {flows,age:{coverage:'unknown',reason:stock.reason,rows:null}};
+ const starts=data.historyCheckpoints.filter(c=>c.coverage==='known'&&c.recordedAt<=asOf).sort((a,b)=>compareId(b.recordedAt,a.recordedAt)||compareId(a.id,b.id));
+ const start=starts[0],initialMembers=new Map();
+ // A known initial empty checkpoint may share the same millisecond with
+ // first additions. Their entry time is then known without inventing time.
+ if(start.reason==='initial')for(const e of data.events.filter(e=>e.kind==='titleAdded'&&e.recordedAt===start.recordedAt))initialMembers.set(e.aggregateId,e.recordedAt);
+ const replay=replayStock(data,start.recordedAt,asOf,ci,conflicts,types,{initialMembers});
+ const rows=[...members].sort(compareId).map(id=>({titleId:id,type:types.get(id),enteredAt:replay.entries?.get(id)??null}));
+ return {flows,age:{coverage:rows.some(r=>r.enteredAt===null)?'partial':'known',reason:replay.reason,rows}};
+}
 // Calendar date of a precise instant in the chosen analysis zone. A day-only
 // observation remains the recorded calendar day; do not shift by a guessed hour.
 function formatter(zone){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});}

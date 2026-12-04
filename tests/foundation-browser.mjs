@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.24.0'));
+  assert.ok(names.includes('shell:/films/:0.25.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -420,6 +420,11 @@ try {
   const known=await page.locator('#analysis-known-duration').textContent();
   assert.match(known,/\d+ van \d+ toegewezen kijkmomenten/);
   await page.getByRole('heading',{name:'Huidige titelbeoordelingen',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Bruto instroom en uitstroom',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Backlogleeftijd',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Huidige kijkrondebeoordelingen',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Kijkgedrag',exact:true}).waitFor();
+  assert.match(await page.locator('#analysis-comparison-period').textContent(),/2026-01-01.*2025-01-01/);
   assert.ok(await page.locator('.analysis-table tbody tr').count()>0);
   assert.equal(await page.locator('svg[aria-label^="Backlogstand"]').count(),1);
   assert.ok(await page.locator('.analysis-bar-row').count()>0);
@@ -439,6 +444,23 @@ try {
   assert.ok(await page.locator('.analysis-bar-row').filter({hasText:'123 min'}).locator('.analysis-actual').evaluate(el=>el.getBoundingClientRect().width>0));
   assert.deepEqual(await snapshot(),beforeAnalysis);
   assert.equal(providerRequests.length,analysisRequests);
+  await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await page.locator('#dashboard-metrics').waitFor();
+  await page.getByRole('heading',{name:'Komende bekende afleveringen',exact:true}).waitFor();
+  const target=page.locator('.dashboard-row').filter({hasText:'Analysis reference fixture'}).first();
+  await target.click();
+  await page.getByRole('heading',{name:'Analysis reference fixture',exact:true}).waitFor();
+  assert.deepEqual(await snapshot(),beforeAnalysis);
+  await page.locator('.app-nav-btn[data-screen=history]').click();
+  await page.getByRole('heading',{name:'Bekende kijkdatum',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Onbekende kijkdatum',exact:true}).waitFor();
+  const historyRow=page.locator('[data-history-watch]').filter({hasText:'Analysis reference fixture'});
+  assert.match(await historyRow.textContent(),/123 min werkelijk/);
+  await historyRow.getByRole('button',{name:'Open titel en kijkmomenten'}).click();
+  await page.getByRole('heading',{name:'Analysis reference fixture',exact:true}).waitFor();
+  assert.deepEqual(await snapshot(),beforeAnalysis);
+  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await page.locator('#analysis-coverage').waitFor();
   // A top-layer chart must also disappear on the Core privacy boundary.
   await page.locator('.pwa-chart').first().getByRole('button',{name:'Grafiek vergroten'}).click();
   await page.locator('.pwa-chart dialog[open]').waitFor();
