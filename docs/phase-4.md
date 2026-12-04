@@ -15,3 +15,5 @@ Volledigheidsverklaring en serielevenscyclus zijn onafhankelijke, causale observ
  
 ## Bewijs en grenzen
 Onafhankelijke CI op exacte kandidaat vereist; eerste bundel is geen fase-4-acceptatie. Tests: catalogusorigin, bulk atomair, unieke progressie en volgende aflevering, datum/duur, restore/merge, legacy, open conflicts, offline seriebediening, echte oudere validator. Fysieke platform- en prestatietests later.
+
+CI [#22](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47319957200) op 1e0153969324f292da5b203ce124cf715de0feeb: 145/145 Node, syntaxis/pin/precache groen; Chromium foundation stopt op bestaande exacte kop Bibliotheek na onnodige hernoeming. Kop hersteld zonder bestaande testassertie te wijzigen; nieuwe onafhankelijke CI vereist, upgradeproef #22 overgeslagen.

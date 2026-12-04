@@ -114,7 +114,7 @@ export function renderLibrary(root,ctx){
  filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',renderRows);filters.addEventListener('change',renderRows);
  const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
  const series=renderSeriesLibrary(data,ctx,open,state.seriesFilter??{});
- root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek – films',filters,list),series,card('Collecties',manager),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
+ root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),series,card('Collecties',manager),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
 }
 function renderFilmDetail(t,ctx,close){
  const d=ctx.data,conflicts=d.historyConflicts.filter(c=>c.aggregateId===t.id&&c.state==='open'),removed=t.removedAt!==null;
