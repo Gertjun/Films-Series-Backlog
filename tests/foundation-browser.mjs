@@ -287,7 +287,8 @@ try {
   await serviceRow.locator('[name=subscription]').uncheck();
   await serviceRow.getByRole('button',{name:'Abonnementsstatus opslaan'}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].subscription===false);
-  page.once('dialog',d=>d.accept());await serviceRow.getByRole('button',{name:'Kijkdienst archiveren'}).click();
+  confirmText='';await serviceRow.getByRole('button',{name:'Kijkdienst archiveren'}).click();
+  assert.match(confirmText,/Dienst archiveren.*kijkmomenten blijven behouden/i);
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
   const afterArchive=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
   assert.deepEqual(afterArchive.watches,beforeServices.watches);assert.deepEqual(afterArchive.events.slice(0,beforeServices.events.length),beforeServices.events);
@@ -312,7 +313,8 @@ try {
   await watchRow.locator('[name=serviceId]').selectOption(serviceId);
   await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
   await page.waitForFunction(async ({id,serviceId})=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===serviceId,{id:knownWatch.id,serviceId});
-  page.once('dialog',d=>d.accept());await serviceRow.getByRole('button',{name:'Kijkdienst herstellen'}).click();
+  confirmText='';await serviceRow.getByRole('button',{name:'Kijkdienst herstellen'}).click();
+  assert.match(confirmText,/Dienst opnieuw beschikbaar maken/i);
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===false);
   assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),1);
   console.log('PASS: offline manual service registry, film/bulk/episode assignments, historical service filter, archive and restore');
