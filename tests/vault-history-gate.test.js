@@ -79,3 +79,48 @@ test('real pinned large-file Contents-to-Blob fallback fails closed then preserv
   v.lock();await v.unlockWithPassword(pw);const reopened=v.getData();delete reopened.__pwaSync;assert.ok(equal(reopened,expected));
  }finally{globalThis.fetch=old;await v.dispose();}
 });
+
+// Transport compatibility characterization only; no multipart codec or Core
+// implementation is introduced. An intentionally unrecognized marker is not a
+// valid/authenticated manifest. The existing pinned validated client must stop.
+const futureTransportMarker={format:'PWA-CORE-MULTIPART-1',version:1,synthetic:true};
+test('pinned validated sync refuses unknown multipart marker, even with matching remote SHA',async()=>{
+ const {data}=base(),old=globalThis.fetch;
+ try{
+  for(const [label,meta] of [
+   ['dirty',{sha:'previous',dirty:true,force:false}],
+   ['clean',{sha:'previous',dirty:false,force:false}],
+   ['force',{sha:'previous',dirty:true,force:true}],
+   ['same-sha-clean',{sha:'marker',dirty:false,force:false}],
+   ['same-sha-dirty',{sha:'marker',dirty:true,force:false}]
+  ]){
+   const storage=memory(),v=vault(storage,'films-marker-'+label);
+   try{
+    await v.create(pw,data);await v.flush();v.updateSyncMeta(meta);
+    const before=storage.snapshot(),rev=v.getRevision(),previous=v.getData(),requests=[];
+    globalThis.fetch=async(_url,init)=>{
+     requests.push(init.method);
+     assert.equal(init.method,'GET','unknown remote must never be overwritten');
+     return Response.json({sha:'marker',encoding:'base64',content:Buffer.from(JSON.stringify(futureTransportMarker)).toString('base64')});
+    };
+    await assert.rejects(createSync({vault:v,appName:'fixture'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge,migrate,schemaVersion:1}),/geen geldig kluisbestand/i);
+    assert.deepEqual(requests,['GET']);assert.equal(storage.snapshot(),before);assert.equal(v.getRevision(),rev);
+    assert.deepEqual(v.getData(),previous);assert.equal(v.isUnlocked(),true);
+   }finally{await v.dispose();}
+  }
+ }finally{globalThis.fetch=old;}
+});
+test('pinned setup and key import reject unknown transport marker without installation',async()=>{
+ const source=vault(memory(),'films-marker-source');
+ try{
+  await source.create(pw,base().data);await source.flush();
+  for(const route of ['password','key']){
+   const storage=memory(),target=vault(storage,'films-marker-setup-'+route),before=storage.snapshot();
+   try{
+    if(route==='password')await assert.rejects(target.importEnvelope(futureTransportMarker,pw),/geen geldig kluisbestand/i);
+    else await assert.rejects(target.importEnvelopeWithKey(futureTransportMarker,source.getDataKey()),/geen geldig kluisbestand/i);
+    assert.equal(storage.snapshot(),before);assert.equal(target.isUnlocked(),false);
+   }finally{await target.dispose();}
+  }
+ }finally{await source.dispose();}
+});
