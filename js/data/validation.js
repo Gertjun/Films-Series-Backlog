@@ -6,7 +6,7 @@ const note=x=>typeof x==='string'&&x.length<=10000;
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const nullable=(x,fn)=>x===null||fn(x);
 const one=(x,values)=>values.includes(x);
-const dense=x=>Array.isArray(x)&&Object.keys(x).length===x.length&&Object.keys(x).every((k,i)=>k===String(i));
+const dense=x=>{if(!Array.isArray(x))return false;const keys=Object.keys(x);return keys.length===x.length&&keys.every((k,i)=>k===String(i));};
 const unique=(x,fn)=>dense(x)&&x.every(fn)&&new Set(x).size===x.length;
 const score=x=>nullable(x,v=>typeof v==='number'&&v>=0&&v<=10&&Number.isInteger(v*2));
 const runtime=x=>nullable(x,v=>int(v,1,100000));

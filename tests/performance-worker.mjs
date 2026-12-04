@@ -27,16 +27,23 @@ async function sample(i){
  if(operation==='analysis'){const t=performance.now(),value=analyzeYear(d,{year:2026,asOf}),ms=performance.now()-t;assert.ok(value.totals);return {ms,value};}
  if(operation==='dashboard'){const t=performance.now(),value=dashboardSummary(d,{asOf}),ms=performance.now()-t;assert.ok(value);return {ms,value};}
  if(operation==='merge'){const t=performance.now(),value=merge(d,remote),ms=performance.now()-t;stage('merge-operation-complete '+i);assert.ok(auditHistory(value).valid);stage('merge-audit-complete '+i);const hash=snapshotDigest(appOnly(value));assert.equal(hash,expectedDigest);return {ms,hash};}
- const storage=memory(),v=createVault({storage,storagePrefix:'perf-fixture-'+i,kdfIterations:APP.kdfIterations,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});
+ const counts={},timed=(label,fn)=>typeof fn!=='function'?fn:(...args)=>{
+  const t=performance.now();
+  try{return fn(...args);}finally{
+   const ms=performance.now()-t,c=counts[label]??={calls:0,ms:0};c.calls++;c.ms+=ms;
+   stage('hook-complete '+i,{hook:label,call:c.calls,ms,totalMs:c.ms});
+  }
+ };
+ const storage=memory(),v=createVault({storage,storagePrefix:'perf-fixture-'+i,kdfIterations:APP.kdfIterations,validatePayload:timed('validatePayload',APP.validatePayload),reconcilePayload:timed('reconcilePayload',APP.reconcilePayload),restoreMode:APP.restoreMode});
  try{
   stage('create-start '+i);await v.create(password,d);await v.flush();const envelopeBytes=Buffer.byteLength(storage.getItem(v.KEYS.vault));sizes.push(envelopeBytes);stage('create-complete '+i,{envelopeBytes});
-  if(operation==='unlock'){v.lock();const t=performance.now();await v.unlockWithPassword(password);const ms=performance.now()-t;stage('unlock-operation-complete '+i);const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);return {ms,hash};}
+  if(operation==='unlock'){v.lock();const t=performance.now();await v.unlockWithPassword(password);const ms=performance.now()-t;stage('unlock-operation-complete '+i,{operationMs:ms,counts});const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);return {ms,hash};}
   if(operation!=='sync')throw Error('Unknown operation');
   const env={...v.getEnvelope(),payload:await encryptJSON(remote,v.getDataKey())};stage('sync-remote-envelope-ready '+i,{remoteEnvelopeBytes:Buffer.byteLength(JSON.stringify(env))});
   const previous=globalThis.fetch;let puts=0,uploaded;
-  globalThis.fetch=async(_url,init)=>{if(init.method==='PUT'){puts++;uploaded=JSON.parse(Buffer.from(JSON.parse(init.body).content,'base64').toString());return Response.json({content:{sha:'synthetic-new'}});}return Response.json({sha:'synthetic-incoming',encoding:'base64',content:Buffer.from(JSON.stringify(env)).toString('base64')});};
-  let ms,outcome;try{const t=performance.now();outcome=await createSync({vault:v,appName:'synthetic'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge,migrate,schemaVersion:1});ms=performance.now()-t;}finally{globalThis.fetch=previous;}
-  stage('sync-operation-complete '+i);assert.equal(puts,1);const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);stage('sync-local-digest-verified '+i);assert.equal(snapshotDigest(appOnly(await decryptJSON(uploaded.payload,v.getDataKey()))),hash);return {ms,hash};
+  globalThis.fetch=async(_url,init)=>{if(init.method==='PUT'){stage('mock-put-start '+i);puts++;uploaded=JSON.parse(Buffer.from(JSON.parse(init.body).content,'base64').toString());stage('mock-put-decoded '+i);return Response.json({content:{sha:'synthetic-new'}});}stage('mock-get-start '+i);const response=Response.json({sha:'synthetic-incoming',encoding:'base64',content:Buffer.from(JSON.stringify(env)).toString('base64')});stage('mock-get-ready '+i);return response;};
+  let ms,outcome;try{const t=performance.now();outcome=await createSync({vault:v,appName:'synthetic'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge:timed('merge',merge),migrate:timed('migrate',migrate),schemaVersion:1});ms=performance.now()-t;}finally{globalThis.fetch=previous;}
+  stage('sync-operation-complete '+i,{operationMs:ms,counts});assert.equal(puts,1);const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);stage('sync-local-digest-verified '+i);assert.equal(snapshotDigest(appOnly(await decryptJSON(uploaded.payload,v.getDataKey()))),hash);return {ms,hash};
  }finally{await v.dispose();}
 }
 for(let i=0;i<3;i++){stage('sample-start '+i);global.gc?.();const x=await sample(i);stage('sample-operation-and-assertions-complete '+i,{operationMs:x.ms});samples.push(x.ms);digests.push(x.hash??digest(x.value));stage('sample-digest-complete '+i);}

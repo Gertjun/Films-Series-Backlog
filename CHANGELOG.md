@@ -1,4 +1,7 @@
 # Changelog
+## 0.34.0 – ontwikkelkandidaat (niet gepubliceerd)
+- CI #48 functionele job groen (227/227), drie timeouts, grote envelop gemeten 149.973.584 bytes. Vermijd dubbele keyenumeratie en datumparse met behoud strikte validatie, regressies op holes/extra keys en datumgrenzen. Meet tijd/aantal validatie-/merge-/migrate-hooks en mock GET/PUT, aparte werkelijke gepinde Contents-to-Blob regressie met synthetische >1 MiB kluis. Centraal transportvoorstel uitsluitend ontwerp, geen implementatie. Geen Core-, schema-, provider- of criteriumwijziging; nieuwe CI vereist.
+
 ## 0.33.0 – ontwikkelkandidaat (niet gepubliceerd)
 - WP8.2/8.4 formeel geaccepteerd op 0.31.0. CI #47 225/225 Node, beide Chromiumstappen, grote merge nu voltooid, drie timeouts. Private synchrone merge-inputs na volledige structurele check met afzonderlijk gesorteerde arrays, behoud detached canonical resultaat en publieke migrate-clone; benchmark SHA-256 over identieke canonical bytes in chunks, gelijkwaardigheidsproeven en behoud alle samples/bewijs/deadline. Transportgrens en portabiliteit afzonderlijk gedocumenteerd. Geen Core-, schema- of providerwijziging; nieuwe CI vereist.
 

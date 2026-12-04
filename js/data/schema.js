@@ -11,6 +11,6 @@ export const EVENT_KINDS=Object.freeze(['titleAdded','titleDetailsChanged','coll
 export function emptyDomain(){return {appId:APP_ID,schema:SCHEMA,stage:'domain',...Object.fromEntries(COLLECTIONS.map(key=>[key,[]]))};}
 export const isUuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 export const isTimestamp=value=>Number.isSafeInteger(value)&&value>=0&&value<=8640000000000000;
-export function isInstant(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;}
+export function isInstant(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value))return false;const date=new Date(value);return Number.isFinite(date.getTime())&&date.toISOString()===value;}
 export function isDay(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&isInstant(value+'T00:00:00.000Z');}
 export function newIdentity(now=Date.now()){if(!isTimestamp(now))throw new TypeError('Invalid record timestamp');return {id:crypto.randomUUID(),createdAt:now,updatedAt:now};}

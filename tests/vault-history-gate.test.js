@@ -8,6 +8,8 @@ import {auditHistory} from '../js/history/projections.js';
 import {createVault,PayloadValidationError} from '../js/core/vault-factory.js';
 import {createSync} from '../js/core/sync-factory.js';
 import {encryptJSON,decryptJSON} from '../js/core/crypto.js';
+import {performanceFixture,remoteFixture} from './performance-fixture.mjs';
+import {equal} from '../js/history/causality.js';
 const at=Date.parse('2026-01-01T10:00:00.000Z'),pw='synthetic films history gate password';
 function session(snapshot=initialData(),start=0){let data=structuredClone(snapshot),i=start;return {get data(){return data},cmd(type,fields={},seconds=0){const r=applyCommand(data,{type,...fields},{now:at+seconds*1000,makeIdentity:n=>({id:'00000000-0000-4000-8000-'+String(++i).padStart(12,'0'),createdAt:n,updatedAt:n})});data=r.data;assert.equal(validateVaultPayload(data),true);return r.entityId;}};}
 function base(){const s=session();s.cmd('initializeHistory');const titleId=s.cmd('addTitle',{mediaType:'movie',title:'Fixture'},1),cycleId=s.cmd('startCycle',{titleId},2);return {data:s.data,titleId,cycleId};}
@@ -38,4 +40,42 @@ for(const op of ['dirty','download','force'])test('real APP '+op+' audited sync 
 });
 test('real APP refuses tombstones and ledger attempts, no silent physical removal',()=>{
  const {data}=base();for(const d of [{...data,__pwaSync:{version:1,devices:{},deletions:{['events:'+data.events[0].id]:at}}},{...data,mediaTitles:[{...data.mediaTitles[0],deleted:true}]}])assert.equal(APP.validatePayload(d),false);
+});
+
+test('real pinned large-file Contents-to-Blob fallback fails closed then preserves all history',async()=>{
+ const data=performanceFixture('small'),remote=remoteFixture(data),storage=memory(),v=vault(storage,'films-gate-blob-route'),old=globalThis.fetch;
+ const sha='synthetic-incoming',nextSha='synthetic-new',requests=[];
+ let mode='missing',uploaded=null;
+ try{
+  await v.create(pw,data);await v.flush();
+  const env={...v.getEnvelope(),payload:await encryptJSON(remote,v.getDataKey())},raw=JSON.stringify(env),content=Buffer.from(raw).toString('base64');
+  assert.ok(Buffer.byteLength(raw)>1024*1024);
+  globalThis.fetch=async(url,init)=>{
+   const path=new URL(url).pathname;requests.push([init.method,path]);
+   if(init.method==='GET'&&path.endsWith('/contents/fixture.json'))return Response.json({sha,encoding:'none',content:'',size:Buffer.byteLength(raw)});
+   if(init.method==='GET'&&path.endsWith('/git/blobs/'+sha)){
+    if(mode==='missing')return new Response(null,{status:404});
+    return Response.json({sha,encoding:'base64',content:mode==='invalid'?Buffer.from('not a vault').toString('base64'):content});
+   }
+   if(init.method==='PUT'&&path.endsWith('/contents/fixture.json')){
+    assert.equal(mode,'valid');assert.equal(v.getPersistedRevision(),v.getRevision());
+    const body=JSON.parse(init.body);assert.equal(body.sha,sha);
+    uploaded=JSON.parse(Buffer.from(body.content,'base64').toString());
+    assert.deepEqual(uploaded,JSON.parse(storage.getItem(v.KEYS.vault)));
+    return Response.json({content:{sha:nextSha}});
+   }
+   throw Error('Unexpected synthetic request');
+  };
+  const sync=createSync({vault:v,appName:'fixture'}),opts={settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge,migrate,schemaVersion:1};
+  const before=storage.snapshot(),rev=v.getRevision();
+  for(const failure of ['missing','invalid']){
+   mode=failure;requests.length=0;await assert.rejects(sync.syncNow(opts),/geen geldig kluisbestand/i);
+   assert.equal(storage.snapshot(),before);assert.equal(v.getRevision(),rev);
+   assert.deepEqual(requests.map(x=>x[0]),['GET','GET']);
+  }
+  mode='valid';requests.length=0;assert.equal(await sync.syncNow(opts),'merged');assert.deepEqual(requests.map(x=>x[0]),['GET','GET','PUT']);
+  const plain=await decryptJSON(uploaded.payload,v.getDataKey());delete plain.__pwaSync;
+  const expected=merge(data,remote);assert.ok(equal(plain,expected));assert.ok(auditHistory(plain).valid);
+  v.lock();await v.unlockWithPassword(pw);const reopened=v.getData();delete reopened.__pwaSync;assert.ok(equal(reopened,expected));
+ }finally{globalThis.fetch=old;await v.dispose();}
 });

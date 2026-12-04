@@ -102,3 +102,11 @@ test('merge does not mutate or alias frozen source snapshots, including identica
  const invalid=structuredClone(left);invalid.events[0].parentEventIds=['50000000-0000-4000-8000-999999999998'];
  assert.throws(()=>merge(invalid,right),/Ongeldige applicatiekluis/);
 });
+
+test('structural array checks still reject holes and enumerable extras',()=>{
+ const d=performanceFixture('small');
+ for(const mutate of [x=>delete x.events[2],x=>x.events.extra=true,x=>{const e=x.events.find(e=>e.parentEventIds.length);delete e.parentEventIds[0];},x=>{x.events[1].parentEventIds.extra=true;}]){
+  const copy=structuredClone(d);mutate(copy);assert.equal(validatePayload(copy),false);assert.equal(validateVaultPayload(copy),false);
+ }
+ assert.equal(validateVaultPayload(d),true);
+});
