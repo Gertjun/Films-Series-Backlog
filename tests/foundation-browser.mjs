@@ -21,6 +21,7 @@ try {
   const context=await browser.newContext({viewport:{width:320,height:640}});
   await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   const page=await context.newPage(); const errors=[];
+  page.on('console',m=>{if(m.type()==='error')console.log('Browser console:',m.text());});
   page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
   await page.goto(origin+'/films/');
   await page.locator('#screen-setup').waitFor();
@@ -72,7 +73,13 @@ try {
   await page.getByRole('heading',{name:'Bibliotheek',exact:true}).waitFor();
   await page.locator('#film-add [name=title]').fill('Offline film');
   await page.locator('#film-add [type=submit]').click();
-  await page.getByRole('button',{name:/Offline film/}).click();
+  try{
+   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film'),{},{timeout:5000});
+   await page.locator('#film-list .film-row').filter({hasText:'Offline film'}).click();
+  }catch(error){
+   console.log('Film add diagnostics:',await page.evaluate(async()=>{const v=await import('./js/core/vault.js');return {titles:v.getData().mediaTitles.map(t=>t.title),pending:v.getStorageStatus().pending,toast:document.querySelector('#toast').textContent,formError:document.querySelector('#film-add [role=alert]')?.textContent,list:document.querySelector('#film-list')?.textContent,filter:Object.fromEntries(new FormData(document.querySelector('#film-filters')))};}));
+   throw error;
+  }
   await page.locator('#film-edit [name=title]').fill('Offline film gewijzigd');
   await page.locator('#film-edit [name=notes]').fill('Synthetische notitie');
   await page.locator('#film-edit [name=favorite]').check();
@@ -95,7 +102,7 @@ try {
   await page.getByRole('button',{name:'Film verwijderen',exact:true}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt!==null));
   await page.locator('#film-filters [name=removed]').check();
-  await page.getByRole('button',{name:/Offline film gewijzigd/}).click();
+  await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).click();
   await page.getByRole('button',{name:'Film herstellen',exact:true}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt===null));
   await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();

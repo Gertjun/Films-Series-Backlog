@@ -3,7 +3,7 @@ import {COLLECTIONS,isDay} from '../data/schema.js';
 import {validateVaultPayload} from '../data/vault-validation.js';
 export const STATUS_LABELS={backlog:'Backlog',inProgress:'Bezig',watched:'Bekeken',paused:'Gepauzeerd',stopped:'Gestopt'};
 export const normalizeTitle=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');
-export function matchingFilms(data,title,except=null){return data.mediaTitles.filter(t=>t.type==='movie'&&t.id!==except&&normalizeTitle(t.title)===normalizeTitle(title));}
+export function matchingFilms(data,title,except=null){return (data.mediaTitles??[]).filter(t=>t.type==='movie'&&t.id!==except&&normalizeTitle(t.title)===normalizeTitle(title));}
 export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title'}={}){
  const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));

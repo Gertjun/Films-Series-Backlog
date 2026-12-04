@@ -9,7 +9,7 @@ function form(id,fields,label,submit,ctx){
  const status=h('p',{class:'form-error',role:'alert',hidden:true}),save=h('button',{type:'submit',class:'btn btn-primary'},label);
  const el=h('form',{id,class:'stack'},fields,status,save);
  el.addEventListener('submit',async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;status.hidden=true;
-  try{await submit(formValues(el));ctx.toast('Opgeslagen.','ok');}
+  try{const result=await submit(formValues(el));if(result!==false)ctx.toast('Opgeslagen.','ok');}
   catch(err){status.textContent=err.message;status.hidden=false;ctx.toast(err.message,'error');}
   finally{save.disabled=false;}
  });return el;
@@ -24,7 +24,7 @@ export function renderLibrary(root,ctx){
  const data=ctx.data,detail=h('div',{id:'film-detail'}),list=h('div',{id:'film-list',class:'film-list'});
  const add=form('film-add',[field('Filmtitel',h('input',{name:'title',required:true,maxlength:500,autocomplete:'off'}))],'Film toevoegen',async v=>{
   const duplicate=matchingFilms(ctx.data,v.title).length>0;
-  if(duplicate&&!ctx.confirm('Een film met deze titel bestaat al, mogelijk bij Verwijderd. Toch toevoegen?'))return;
+  if(duplicate&&!ctx.confirm('Een film met deze titel bestaat al, mogelijk bij Verwijderd. Toch toevoegen?'))return false;
   await executeFilmAction(ctx,{type:'addMovie',title:v.title,allowDuplicate:duplicate});
  },ctx);
  const filters=h('form',{id:'film-filters',class:'film-filters'},
@@ -65,7 +65,7 @@ function renderFilmDetail(t,ctx,close){
  }else{
   content.push(form('film-edit',[field('Titel wijzigen',h('input',{name:'title',value:t.title,required:true,maxlength:500})),field('Notities',h('textarea',{name:'notes',maxlength:10000,rows:3},t.notes)),h('label',{class:'check'},h('input',{type:'checkbox',name:'favorite',checked:t.favorite}),'Favoriet')],'Details opslaan',async v=>{
    const duplicate=normalizeTitle(v.title)!==normalizeTitle(t.title)&&matchingFilms(ctx.data,v.title,t.id).length>0;
-   if(duplicate&&!ctx.confirm('Een andere film heeft deze titel. Toch wijzigen?'))return;
+   if(duplicate&&!ctx.confirm('Een andere film heeft deze titel. Toch wijzigen?'))return false;
    await executeFilmAction(ctx,{type:'editMovie',titleId:t.id,title:v.title,notes:v.notes,favorite:!!v.favorite,allowDuplicate:duplicate});
   },ctx));
   content.push(form('film-status',[field('Filmstatus',select('status',options,t.status))],'Status opslaan',v=>executeFilmAction(ctx,{type:'setMovieStatus',titleId:t.id,status:v.status}),ctx),
