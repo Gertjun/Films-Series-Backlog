@@ -7,3 +7,5 @@ Core-integratie v0.2.0 onafhankelijk groen (24/24). WP2.1/2.2 implementatiekandi
 WP2.1/2.2 technisch groen 57/57; WP2.3 kandidaat v0.4.0, CI open. 11/48 technisch, 9/48 formeel, 16% gewogen formeel. Geen fase-2-acceptatie.
 
 WP2.3 technisch groen 66/66. WP2.4 kandidaat 0.5.0; CI open. 12/48 technisch, 9/48 formeel, 16% gewogen formeel.
+
+WP2.4 technisch groen 80/80. WP2.5 kandidaat 0.6.0; CI open. 13/48 technisch, 9/48 formeel, 16% gewogen formeel.

@@ -1,0 +1,134 @@
+// Read-only historical projection. Structural validity is necessary, not sufficient.
+import {validatePayload} from '../data/validation.js';
+import {TITLE_STATUSES,isInstant,isDay} from '../data/schema.js';
+import {causalIndex,equal,compareId} from './causality.js';
+const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
+const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
+const watchValue=e=>({...pick(e,['effectiveAt','datePrecision','timeZone']),...pick(e.payload,['durationMinutes','durationSource','serviceId'])});
+const titleKinds=['titleAdded','titleRemoved','titleRestored','statusChanged','priorityChanged','conflictResolved'];
+const watchKinds=['watchRecorded','watchCorrected','watchVoided'];
+const cycleKinds=['watchCycleStarted','watchCycleCompleted'];
+const group=(xs,key)=>{const m=new Map();for(const x of xs){const k=key(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x);}return m;};
+const statusValue=(e,ci)=>{if(e.kind==='conflictResolved')e=ci.index.get(e.payload.chosenEventId);return e?.kind==='titleAdded'?'backlog':e?.kind==='statusChanged'?e.payload.status:null;};
+const removedValue=e=>e.kind==='titleRemoved'?e.createdAt:null;
+const same=(values)=>values.length>0&&values.every(v=>equal(v,values[0]));
+function titleProjection(events,ci,conflicts){
+ const adds=events.filter(e=>e.kind==='titleAdded');
+ if(adds.length!==1||events.some(e=>e.id!==adds[0].id&&!ci.precedes(adds[0].id,e.id)))return {valid:false};
+ const statusEvents=events.filter(e=>['titleAdded','statusChanged'].includes(e.kind)||(e.kind==='conflictResolved'&&conflicts.get(e.payload.conflictId)?.kind==='status'));
+ const statusHeads=ci.maxima(statusEvents),statuses=statusHeads.map(e=>statusValue(e,ci));
+ const priority=ci.maxima(events.filter(e=>['titleAdded','priorityChanged'].includes(e.kind))).map(e=>e.kind==='titleAdded'?0:e.payload.priority);
+ const removal=ci.maxima(events.filter(e=>['titleAdded','titleRemoved','titleRestored'].includes(e.kind))).map(removedValue);
+ return {valid:statuses.every(s=>TITLE_STATUSES.includes(s))&&same(priority)&&same(removal),status:same(statuses)?statuses[0]:null,statuses,statusHeads:statusHeads.map(e=>e.id).sort(compareId),priority:priority[0],removedAt:removal[0]};
+}
+function watchProjection(events,ci){
+ const roots=events.filter(e=>e.kind==='watchRecorded');
+ if(roots.length!==1)return null;
+ for(const e of events.filter(e=>e.kind!=='watchRecorded')){
+  const parents=ci.maxima(events.filter(p=>ci.precedes(p.id,e.id)));
+  if(parents.length!==1||parents[0].kind==='watchVoided'||!ci.precedes(roots[0].id,e.id))return null;
+  if(e.kind==='watchVoided'&&e.payload.targetEventId!==parents[0].id)return null;
+ }
+ const latest=ci.maxima(events);if(latest.length!==1)return null;
+ const e=latest[0],observation=e.kind==='watchVoided'?ci.index.get(e.payload.targetEventId):e;
+ if(!observation||!['watchRecorded','watchCorrected'].includes(observation.kind))return null;
+ return {...watchValue(observation),voided:e.kind==='watchVoided'};
+}
+function cycleProjection(events,ci){
+ const start=events.filter(e=>e.kind==='watchCycleStarted'),end=events.filter(e=>e.kind==='watchCycleCompleted');
+ if(start.length!==1||end.length>1||end.some(e=>!ci.precedes(start[0].id,e.id)))return null;
+ return {status:end.length?'completed':'active',startedAt:start[0].effectiveAt,completedAt:end.length?end[0].effectiveAt:null};
+}
+export function auditHistory(data){
+ if(!validatePayload(data)||data.stage!=='domain')return {valid:false,issues:[{code:'schema',id:null}]};
+ const issues=[],bad=(code,id)=>issues.push({code,id}),ci=causalIndex(data.events),byAggregate=group(data.events,e=>e.aggregateId),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
+ for(const e of data.events){
+  if(e.parentEventIds.some(id=>ci.index.get(id)?.aggregateId!==e.aggregateId))bad('crossAggregateParent',e.id);
+  if(e.kind==='conflictResolved'){
+   const c=conflicts.get(e.payload.conflictId);
+   if(!c||!c.eventIds.every(id=>ci.precedes(id,e.id)))bad('resolutionCausality',e.id);
+  }
+ }
+ for(const t of data.mediaTitles){
+  const events=byAggregate.get(t.id)??[],p=titleProjection(events,ci,conflicts);
+  const open=data.historyConflicts.filter(c=>c.aggregateId===t.id&&c.kind==='status'&&c.state==='open');
+  const explicit=p.status===null&&open.some(c=>equal([...c.eventIds].sort(compareId),p.statusHeads))&&p.statuses?.includes(t.status);
+  if(!p.valid||(!explicit&&p.status!==t.status)||p.priority!==t.priority||p.removedAt!==t.removedAt||(p.status!==null&&open.length))bad('titleProjection',t.id);
+ }
+ for(const r of data.watchRecords){
+  const p=watchProjection((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)),ci);
+  if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);
+ }
+ for(const r of data.watchCycles){
+  const p=cycleProjection((byEntity.get(r.id)??[]).filter(e=>cycleKinds.includes(e.kind)),ci);
+  if(!p||!equal(p,pick(r,['status','startedAt','completedAt'])))bad('cycleProjection',r.id);
+ }
+ for(const r of data.ratings){
+  const es=ci.maxima((byEntity.get(r.id)??[]).filter(e=>e.kind==='ratingChanged')),values=es.map(e=>e.payload.score);
+  if(!same(values)||values[0]!==r.score)bad('ratingProjection',r.id);
+ }
+ for(const c of data.historyCheckpoints){
+  const es=data.events.filter(e=>['historyCheckpointCreated','dataImported'].includes(e.kind)&&e.payload.checkpointId===c.id);
+  if(es.length!==1||es[0].recordedAt!==c.recordedAt)bad('checkpointEvidence',c.id);
+ }
+ return {valid:issues.length===0,issues:issues.sort((a,b)=>compareId(a.code,b.code)||compareId(a.id??'',b.id??''))};
+}
+const unknown=(at,reason)=>({at,coverage:'unknown',reason,counts:null,total:null});
+// A known initial checkpoint is only created on an empty domain. No inferred zero
+// before it; a gap is never automatically closed by a later event.
+export function backlogAt(data,at){
+ if(!isInstant(at))throw Error('Ongeldig UTC-meetmoment.');
+ if(!auditHistory(data).valid)return unknown(at,'projectionMismatch');
+ const boundary=data.historyCheckpoints.filter(c=>c.recordedAt<=at);
+ const starts=boundary.filter(c=>c.reason==='initial'&&c.coverage==='known');
+ if(starts.length!==1)return unknown(at,'noBaseline');
+ const start=starts[0];
+ if(boundary.some(c=>c.id!==start.id&&(c.coverage==='unknown'||c.reason!=='initial')))return unknown(at,'historyGap');
+ // A baseline after any title event is not evidence of an empty start.
+ if(data.events.some(e=>e.kind==='titleAdded'&&e.recordedAt<start.recordedAt))return unknown(at,'baselineMismatch');
+ const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
+ const included=data.events.filter(e=>e.aggregateId!==null&&e.recordedAt<=at);
+ const ids=new Set(included.map(e=>e.id));
+ // Clock inversion: a recorded event cannot be placed before a causal predecessor.
+ if(included.some(e=>e.parentEventIds.some(id=>!ids.has(id))))return unknown(at,'causalTimeAmbiguity');
+ const groups=group(included,e=>e.aggregateId),counts=Object.fromEntries(TITLE_STATUSES.map(s=>[s,0]));
+ for(const [id,events] of groups){
+  if(!events.some(e=>e.kind==='titleAdded'))return unknown(at,'missingTitleOrigin');
+  const p=titleProjection(events,ci,conflicts);
+  if(!p.valid||p.status===null)return unknown(at,'historicalConflict');
+  if(p.removedAt===null)counts[p.status]++;
+ }
+ return {at,coverage:'known',reason:null,counts,total:Object.values(counts).reduce((a,b)=>a+b,0)};
+}
+export function backlogSeries(data,instants){return instants.map(at=>backlogAt(data,at));}
+// Calendar date of a precise instant in the chosen analysis zone. A day-only
+// observation remains the recorded calendar day; do not shift by a guessed hour.
+function formatter(zone){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});}
+function instantDay(value,fmt){const p=Object.fromEntries(fmt.formatToParts(new Date(value)).map(x=>[x.type,x.value]));return p.year.padStart(4,'0')+'-'+p.month+'-'+p.day;}
+export function viewingSummary(data,{from,to,zone='Europe/Amsterdam'}){
+ if(!isDay(from)||!isDay(to)||from>to)throw Error('Ongeldige analyseperiode.');
+ const fmt=formatter(zone);
+ if(!auditHistory(data).valid)return {coverage:'unknown',reason:'projectionMismatch',totals:null};
+ const duplicateIds=new Set(),otherConflictTitles=new Set(),byId=new Map(data.events.map(e=>[e.id,e]));
+ for(const c of data.historyConflicts.filter(c=>c.state==='open')){
+  if(c.kind==='duplicateWatch'){for(const id of c.eventIds){const e=byId.get(id);if(e)duplicateIds.add(e.entityId);}}
+  else if(c.aggregateId!==null&&c.kind!=='status')otherConflictTitles.add(c.aggregateId);
+ }
+ const totals={watchCount:0,filmWatches:0,episodeWatches:0,actualMinutes:0,estimatedMinutes:0,unknownDurationCount:0,unknownDateCount:0,ambiguousDateCount:0,excludedConflictCount:0};
+ for(const r of data.watchRecords){
+  if(r.voided)continue;
+  if(r.datePrecision==='unknown'){totals.unknownDateCount++;continue;}
+  // Different recorded day zone: a cross-zone day conversion is not unique.
+  if(r.datePrecision==='day'){try{if(formatter(r.timeZone).resolvedOptions().timeZone!==fmt.resolvedOptions().timeZone){totals.ambiguousDateCount++;continue;}}catch{totals.ambiguousDateCount++;continue;}}
+  const day=r.datePrecision==='instant'?instantDay(r.effectiveAt,fmt):r.effectiveAt;
+  if(day<from||day>to)continue;
+  if(duplicateIds.has(r.id)||otherConflictTitles.has(r.titleId)){totals.excludedConflictCount++;continue;}
+  totals.watchCount++;if(r.episodeId===null)totals.filmWatches++;else totals.episodeWatches++;
+  if(r.durationSource==='actual')totals.actualMinutes+=r.durationMinutes;
+  else if(r.durationSource==='estimate')totals.estimatedMinutes+=r.durationMinutes;
+  else totals.unknownDurationCount++;
+ }
+ // These are sums of observed, eligible records, never an assertion of complete
+ // viewing coverage. Unknown dates may belong to any requested period.
+ return {coverage:'observedOnly',reason:null,totals};
+}

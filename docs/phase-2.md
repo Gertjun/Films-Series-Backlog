@@ -37,3 +37,7 @@ WP2.1/2.2 technische tussenmijlpaal [CI 47285750172](https://github.com/Gertjun/
 
 ## WP2.4 – causale synchronisatie
 WP2.3 technisch groen [CI 47286365281](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47286365281), 66/66. WP2.4 kandidaat 0.5.0; [contract](phase-2-reconciliation.md). Nieuwe CI vereist. Divergente restore blijft bewust geblokkeerd tot WP2.6; geen privacyverwijdering of projectieacceptatie.
+
+
+## WP2.5 – historische reconstructie
+WP2.4 technisch groen [CI 47287007858](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47287007858), 80/80. WP2.5 kandidaat 0.6.0; [projectiecontract](phase-2-projections.md). Nieuwe CI vereist. WP2.6 blijft herstel-/privacy-/integrale validatiepoort.

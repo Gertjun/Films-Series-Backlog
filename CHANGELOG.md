@@ -1,4 +1,7 @@
 # Changelog
+## 0.6.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Onafhankelijke historie-audit, expliciet leeg startcheckpoint en gatmarkering, backlogprojectie met onbekende perioden, geobserveerde kijktijd met datumprecisie, DST, correcties en uitsluiting van mogelijke duplicaten.
+
 ## 0.5.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Deterministische event- en recordvereniging, causale veldkeuze, expliciet statusconflict en resolutie, signalering van concurrerende mogelijk dubbele kijkregistraties. Onverenigbare data fail-closed; afwijkend restore blijft geblokkeerd.
 

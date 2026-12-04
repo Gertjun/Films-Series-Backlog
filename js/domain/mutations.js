@@ -29,6 +29,14 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
  const atNow={effectiveAt:new Date(now).toISOString(),datePrecision:'instant',timeZone:null};
  let entityId=null,changed=true;
  switch(c.type){
+ case 'initializeHistory':case 'markHistoryGap':{
+  check(c,['type']);
+  const initial=c.type==='initializeHistory';
+  if(initial&&COLLECTIONS.some(k=>d[k].length!==0))reject();
+  if(!initial&&d.historyCheckpoints.length===0)reject();
+  const r=add('historyCheckpoints',{recordedAt:new Date(now).toISOString(),coverage:initial?'known':'unknown',reason:initial?'initial':'gap'});
+  entityId=r.id;const e=emit('historyCheckpointCreated',null,null,null,{checkpointId:r.id},atNow);e.source='system';break;
+ }
  case 'addTitle':{
   check(c,['type','mediaType','title'],['externalIds']);
   const r=add('mediaTitles',{type:c.mediaType,title:c.title,status:'backlog',favorite:false,priority:0,notes:'',externalIds:c.externalIds??[],removedAt:null});
