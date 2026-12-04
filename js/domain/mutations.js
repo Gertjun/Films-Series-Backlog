@@ -3,6 +3,9 @@
 import {COLLECTIONS,isTimestamp,isInstant,newIdentity} from '../data/schema.js';
 import {migrate,validatePayload} from '../data/foundation.js';
 import {causalIndex} from '../history/causality.js';
+import {frontier} from '../history/coverage.js';
+import {auditHistory} from '../history/projections.js';
+import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 const reject=()=>{throw new Error('Ongeldige of niet toegestane domeinmutatie.');};
 const keys=(x,required,optional=[])=>x&&Object.getPrototypeOf(x)===Object.prototype&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
 function check(x,required,optional=[]){if(!keys(x,required,optional))reject();}
@@ -36,6 +39,13 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   if(!initial&&d.historyCheckpoints.length===0)reject();
   const r=add('historyCheckpoints',{recordedAt:new Date(now).toISOString(),coverage:initial?'known':'unknown',reason:initial?'initial':'gap'});
   entityId=r.id;const e=emit('historyCheckpointCreated',null,null,null,{checkpointId:r.id,coverage:r.coverage,reason:r.reason},atNow);e.source='system';break;
+ }
+ case 'reestablishCoverage':{
+  check(c,['type','confirm']);if(c.confirm!==true||!auditHistory(d).valid||d.historyConflicts.some(x=>x.state==='open')||d.events.some(e=>e.createdAt>=now))reject();
+  // Explicitly observe the current audited state; old gaps are not erased.
+  const frontierIds=frontier(d.events);
+  const r=add('historyCheckpoints',{recordedAt:new Date(now).toISOString(),coverage:'known',reason:'restore'});
+  entityId=r.id;const e=emit('historyCheckpointCreated',null,null,null,{checkpointId:r.id,coverage:r.coverage,reason:r.reason,frontierIds},atNow);e.source='manual';break;
  }
  case 'addTitle':{
   check(c,['type','mediaType','title'],['externalIds']);
@@ -112,6 +122,25 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   t.status=chosen.kind==='titleAdded'?'backlog':chosen.payload.status;touch(t);
   const event=emit('conflictResolved',t.id,conflict.id,null,{conflictId:conflict.id,chosenEventId:chosen.id},atNow);
   conflict.state='resolved';conflict.resolutionEventId=event.id;touch(conflict);entityId=conflict.id;break;
+ }
+ case 'resolveDuplicateWatch':{
+  check(c,['type','conflictId','action'],['chosenEventId']);const conflict=get('historyConflicts',c.conflictId);
+  if(conflict.kind!=='duplicateWatch'||conflict.state!=='open'||!['keepOne','keepAll'].includes(c.action)||!auditHistory(d).valid)reject();
+  if(d.historyConflicts.some(x=>x.id!==conflict.id&&x.state==='open'&&x.aggregateId===conflict.aggregateId))reject();
+  const ci=causalIndex(d.events),expected=detectDuplicateWatches(d,ci).find(x=>x.id===conflict.id);
+  if(!expected||!equal(expected.eventIds,conflict.eventIds))reject();
+  const chosen=c.action==='keepOne'?c.chosenEventId:null;
+  if(c.action==='keepOne'&&!conflict.eventIds.includes(chosen)||c.action==='keepAll'&&Object.hasOwn(c,'chosenEventId'))reject();
+  for(const id of conflict.eventIds){
+   if(c.action!=='keepOne'||id===chosen)continue;
+   const source=get('events',id),r=get('watchRecords',source.entityId);
+   if(r.voided)reject();
+   const latest=ci.maxima(d.events.filter(e=>e.entityId===r.id&&['watchRecorded','watchCorrected','watchVoided'].includes(e.kind)));
+   if(latest.length!==1||latest[0].kind==='watchVoided')reject();
+   r.voided=true;touch(r);emit('watchVoided',r.titleId,r.id,r.cycleId,{targetEventId:latest[0].id},atNow);
+  }
+  const e=emit('conflictResolved',conflict.aggregateId,conflict.id,null,{conflictId:conflict.id,chosenEventId:chosen,duplicateAction:c.action},atNow);
+  conflict.state='resolved';conflict.resolutionEventId=e.id;touch(conflict);entityId=conflict.id;break;
  }
  case 'addService':{
   check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription});entityId=r.id;break;

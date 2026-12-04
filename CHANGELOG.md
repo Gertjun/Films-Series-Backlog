@@ -1,4 +1,7 @@
 # Changelog
+## 0.10.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Expliciet geobserveerd nieuw historisch meetpunt met causale frontier, latere oudere events maken dekking onzeker. Dubbele kijkmomenten expliciet behouden of één behouden via compensatie; verplichte audit van resolutiebewijs.
+
 ## 0.9.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Officiële immutable Core 1.8.0; D12 merge-herstel geactiveerd met behoud actieve credentials; actuele herstelbediening en integrale tests. Geen fase-2-acceptatie.
 

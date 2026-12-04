@@ -52,8 +52,11 @@ function eventPayload(kind,p){
  case 'watchRecorded':case 'watchCorrected':return exact(p,['durationMinutes','durationSource','serviceId','episodeId'])&&runtime(p.durationMinutes)&&one(p.durationSource,['actual','estimate','unknown'])&&((p.durationSource==='unknown')===(p.durationMinutes===null))&&nullable(p.serviceId,isUuid)&&nullable(p.episodeId,isUuid);
  case 'watchVoided':return exact(p,['targetEventId'])&&isUuid(p.targetEventId);
  case 'availabilitySetChanged':return exact(p,['knownAiredRegularEpisodes','complete'])&&nullable(p.knownAiredRegularEpisodes,v=>int(v))&&typeof p.complete==='boolean'&&(!p.complete||p.knownAiredRegularEpisodes!==null);
- case 'dataImported':case 'historyCheckpointCreated':return exact(p,['checkpointId','coverage','reason'])&&isUuid(p.checkpointId)&&one(p.coverage,['known','unknown'])&&one(p.reason,['initial','import','restore','gap']);
- case 'conflictResolved':return exact(p,['conflictId','chosenEventId'])&&isUuid(p.conflictId)&&isUuid(p.chosenEventId);
+ case 'dataImported':case 'historyCheckpointCreated':{
+  const rebase=p?.reason==='restore'&&p?.coverage==='known';
+  return exact(p,rebase?['checkpointId','coverage','reason','frontierIds']:['checkpointId','coverage','reason'])&&isUuid(p.checkpointId)&&one(p.coverage,['known','unknown'])&&one(p.reason,['initial','import','restore','gap'])&&(!rebase||(kind==='historyCheckpointCreated'&&unique(p.frontierIds,isUuid)));
+ }
+ case 'conflictResolved':return (exact(p,['conflictId','chosenEventId'])&&isUuid(p.conflictId)&&isUuid(p.chosenEventId))||(exact(p,['conflictId','chosenEventId','duplicateAction'])&&isUuid(p.conflictId)&&((p.duplicateAction==='keepAll'&&p.chosenEventId===null)||(p.duplicateAction==='keepOne'&&isUuid(p.chosenEventId))));
  default:return false;
  }
 }
@@ -87,7 +90,12 @@ export function validateDomain(data){
   if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
   if(k==='ratingChanged'){const r=I.ratings.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;}
   if(global&&!has(I.historyCheckpoints,p.checkpointId))return false;
-  if(k==='conflictResolved'){const c=I.historyConflicts.get(p.conflictId),chosen=I.events.get(p.chosenEventId);if(e.entityId!==p.conflictId||c?.aggregateId!==e.aggregateId||c.state!=='resolved'||c.resolutionEventId!==e.id||!c.eventIds.includes(p.chosenEventId)||chosen?.aggregateId!==e.aggregateId||(c.kind==='status'&&!one(chosen.kind,['titleAdded','statusChanged'])))return false;}
+  if(k==='conflictResolved'){const c=I.historyConflicts.get(p.conflictId),chosen=I.events.get(p.chosenEventId);if(e.entityId!==p.conflictId||c?.aggregateId!==e.aggregateId||c.state!=='resolved'||c.resolutionEventId!==e.id)return false;
+   if(c.kind==='status'){if(Object.hasOwn(p,'duplicateAction')||!c.eventIds.includes(p.chosenEventId)||chosen?.aggregateId!==e.aggregateId||!one(chosen.kind,['titleAdded','statusChanged']))return false;}
+   else if(c.kind==='duplicateWatch'){if(!Object.hasOwn(p,'duplicateAction')||(p.duplicateAction==='keepOne'&&(!c.eventIds.includes(p.chosenEventId)||chosen?.kind!=='watchRecorded'||chosen.aggregateId!==e.aggregateId)))return false;}
+   else return false;
+  }
+  if(global&&Object.hasOwn(p,'frontierIds')&&(!p.frontierIds.every(id=>has(I.events,id))||p.frontierIds.includes(e.id)))return false;
   indegree.set(e.id,e.parentEventIds.length);
   for(const parent of e.parentEventIds){if(!has(I.events,parent))return false;if(!children.has(parent))children.set(parent,[]);children.get(parent).push(e.id);}
  }

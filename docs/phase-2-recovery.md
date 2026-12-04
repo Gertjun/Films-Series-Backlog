@@ -8,3 +8,6 @@ Opdrachtgever heeft optie B geaccepteerd; C blijft toekomstig afzonderlijk comma
 
 ## WP2.6c – D12 geactiveerd op officiële Core 1.8.0
 Core D29 opt-in `restoreMode:'merge'` behoudt actieve wrapping, sleutel en device settings. APP restore gebruikt mergeRecovery met verplichte dubbele audit en identiteitsbehoud. Legacy structurele fixtures zijn geen valide herstelbronnen. Oudere back-ups kunnen niet stil terugrollen. Onafhankelijke backupkey en remote-only events worden getest via mock PUT; echte shellconfirm en wachtwoordheropening in Chromium. Geen echte SyncData/passkeytests. Herstel van onbekende dekking en privacybeleid nog open; geen faseacceptatie.
+
+## WP2.6d – geobserveerde dekking en expliciete duplicaatresolutie
+Nieuw meetpunt vereist expliciete bevestiging, volledige actuele audit, geen open conflicten, strikt later geregistreerd dan alle aanwezige events; causale frontier bewaard. Latere onbekende oudere events maken het meetpunt onzeker. Gaten blijven onbekend tot nieuw meetpunt. Mogelijke dubbele kijkmomenten: keepAll of keepOne met append-only intrekkingen en resolutie-event. Zie [contract](phase-2-coverage-conflicts.md). Geen UI, geen fysieke verwijdering, complexe overlappende conflicten niet stil opgelost.

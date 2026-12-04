@@ -3,6 +3,7 @@ import {validatePayload} from '../data/validation.js';
 import {TITLE_STATUSES,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
+import {closure,frontier} from './coverage.js';
 const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
 const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
 const watchValue=e=>({...pick(e,['effectiveAt','datePrecision','timeZone']),...pick(e.payload,['durationMinutes','durationSource','serviceId'])});
@@ -65,9 +66,22 @@ export function auditHistory(data){
    const es=c.eventIds.map(id=>ci.index.get(id));
    if(c.id!==conflictIdentity('status',c.aggregateId,c.eventIds)||es.length<2||es.some(e=>!e||e.aggregateId!==c.aggregateId||!['titleAdded','statusChanged'].includes(e.kind))||same(es.map(e=>statusValue(e,ci)))||es.some(e=>es.some(f=>e.id!==f.id&&ci.precedes(e.id,f.id))))bad('statusConflictEvidence',c.id);
   }
-  // Other conflict types are not yet resolvable; rejecting unknown resolution
-  // semantics is safer than accepting a forged resolution.
-  if(c.kind!=='status'&&c.state==='resolved')bad('unsupportedResolution',c.id);
+  if(c.kind==='duplicateWatch'){
+   const es=c.eventIds.map(id=>ci.index.get(id)),rs=es.map(e=>data.watchRecords.find(r=>r.id===e?.entityId));
+   if(c.id!==conflictIdentity('duplicateWatch',c.aggregateId,c.eventIds)||es.length<2||es.some(e=>e?.kind!=='watchRecorded'||e.aggregateId!==c.aggregateId)||rs.some(r=>!r)||new Set(rs.map(r=>r?.id)).size!==es.length||es.some(e=>!es.some(f=>e.id!==f.id&&!ci.precedes(e.id,f.id)&&!ci.precedes(f.id,e.id))))bad('duplicateConflictEvidence',c.id);
+   else if(c.state==='resolved'){
+    const resolution=ci.index.get(c.resolutionEventId),p=resolution?.payload;
+    const before=rs.map(r=>ci.maxima((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)&&ci.precedes(e.id,resolution.id))));
+    const observations=before.map(xs=>xs.length===1?(xs[0].kind==='watchVoided'?ci.index.get(xs[0].payload.targetEventId):xs[0]):null);
+    const signatures=observations.map((e,i)=>e&&JSON.stringify([rs[i].cycleId,rs[i].episodeId,e.datePrecision,e.effectiveAt,e.timeZone]));
+    if(signatures.some(x=>x===null)||!same(signatures))bad('duplicateResolutionGroup',c.id);
+    if(p?.duplicateAction==='keepOne'){
+     if(before.some((xs,i)=>xs.length!==1||(es[i].id===p.chosenEventId?xs[0].kind==='watchVoided':xs[0].kind!=='watchVoided')))bad('duplicateResolutionEvidence',c.id);
+    }else if(p?.duplicateAction==='keepAll'){
+     if(before.some(xs=>xs.length!==1||xs[0].kind==='watchVoided'))bad('duplicateResolutionEvidence',c.id);
+    }else bad('duplicateResolutionEvidence',c.id);
+   }
+  }else if(c.kind!=='status'&&c.state==='resolved')bad('unsupportedResolution',c.id);
  }
  for(const r of data.watchRecords){
   const events=(byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind));
@@ -88,6 +102,11 @@ export function auditHistory(data){
  for(const c of data.historyCheckpoints){
   const es=data.events.filter(e=>['historyCheckpointCreated','dataImported'].includes(e.kind)&&e.payload.checkpointId===c.id);
   if(es.length!==1||es[0].recordedAt!==c.recordedAt||es[0].payload.coverage!==c.coverage||es[0].payload.reason!==c.reason)bad('checkpointEvidence',c.id);
+  else if(c.reason==='restore'&&c.coverage==='known'){
+   const e=es[0],ids=e.payload.frontierIds,covered=closure(data.events,ids);
+   const cut=data.events.filter(x=>covered.has(x.id));
+   if(e.source!=='manual'||covered.has(e.id)||cut.some(x=>x.createdAt>=e.createdAt)||!equal(frontier(cut),[...ids].sort(compareId))||e.parentEventIds.some(id=>!covered.has(id)))bad('checkpointFrontier',c.id);
+  }
  }
  return {valid:issues.length===0,issues:issues.sort((a,b)=>compareId(a.code,b.code)||compareId(a.id??'',b.id??''))};
 }
@@ -98,12 +117,21 @@ export function backlogAt(data,at){
  if(!isInstant(at))throw Error('Ongeldig UTC-meetmoment.');
  if(!auditHistory(data).valid)return unknown(at,'projectionMismatch');
  const boundary=data.historyCheckpoints.filter(c=>c.recordedAt<=at);
+ const rebases=boundary.filter(c=>c.reason==='restore'&&c.coverage==='known').sort((a,b)=>compareId(b.recordedAt,a.recordedAt)||compareId(a.id,b.id));
  const starts=boundary.filter(c=>c.reason==='initial'&&c.coverage==='known');
- if(starts.length!==1)return unknown(at,'noBaseline');
- const start=starts[0];
- if(boundary.some(c=>c.id!==start.id&&(c.coverage==='unknown'||c.reason!=='initial')))return unknown(at,'historyGap');
- // A baseline after any title event is not evidence of an empty start.
- if(data.events.some(e=>e.kind==='titleAdded'&&e.recordedAt<start.recordedAt))return unknown(at,'baselineMismatch');
+ const start=rebases[0]??(starts.length===1?starts[0]:null);
+ if(!start)return unknown(at,'noBaseline');
+ if(boundary.some(c=>c.id!==start.id&&c.recordedAt>=start.recordedAt))return unknown(at,'historyGap');
+ if(start.reason==='initial'){
+  if(boundary.some(c=>c.id!==start.id))return unknown(at,'historyGap');
+  if(data.events.some(e=>e.kind==='titleAdded'&&e.recordedAt<start.recordedAt))return unknown(at,'baselineMismatch');
+ }else{
+  const evidence=data.events.find(e=>e.payload?.checkpointId===start.id);
+  const covered=closure(data.events,evidence.payload.frontierIds);
+  // A later merge can introduce an older observation absent from the frontier.
+  // Never claim that it was included in this observed baseline.
+  if(data.events.some(e=>e.id!==evidence.id&&e.recordedAt<=start.recordedAt&&!covered.has(e.id)))return unknown(at,'checkpointIncomplete');
+ }
  const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
  const included=data.events.filter(e=>e.aggregateId!==null&&e.recordedAt<=at);
  const ids=new Set(included.map(e=>e.id));

@@ -53,3 +53,7 @@ WP2.6a groen [CI 47290053975](https://github.com/Gertjun/Films-Series-Backlog/ac
 
 ## WP2.6c – officiële Core 1.8.0 en D12
 Core D29 geaccepteerd, PR #77 gemerged, tag v1.8.0 immutable op 5feed396cb7c96a2afdd6268599d7e39b72c26d2, [release CI 47295223571](https://github.com/Gertjun/PWA-Core/actions/runs/47295223571), 228/228 en 21 checksums. ZIP API-digest a4b8c9f4037c3f686e8b477664e7d9f4742bded062024c6e157e8468bb296846; rechtstreekse download DNS-blokkade. Officiële tagbestanden en pin; app-versie 0.9.0, mergeRecovery aangesloten, correcte shell/HTML, echte APP herstel/sync en browserproeven. Nieuwe CI vereist. Privacy, bewezen herstel van dekking, complexe conflicten en upgradevalidatie blijven open.
+
+
+## WP2.6d – dekking en dubbele kijkregistraties
+WP2.6c groen [CI 47296168025](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47296168025), 108/108. Kandidaat 0.10.0; expliciet geobserveerd checkpoint en duplicateWatch-resolutie, [contract](phase-2-coverage-conflicts.md). Nieuwe CI vereist. Privacy/retentie, oudere-browserupgrade en finale integrale acceptatie open.
