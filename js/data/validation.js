@@ -1,0 +1,102 @@
+import {APP_ID,SCHEMA,COLLECTIONS,TITLE_STATUSES,EVENT_KINDS,isUuid,isTimestamp,isInstant,isDay} from './schema.js';
+const plain=x=>x!==null&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype;
+const exact=(x,keys)=>plain(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+const text=(x,max=500)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+const note=x=>typeof x==='string'&&x.length<=10000;
+const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const nullable=(x,fn)=>x===null||fn(x);
+const one=(x,values)=>values.includes(x);
+const dense=x=>Array.isArray(x)&&Object.keys(x).length===x.length&&Object.keys(x).every((k,i)=>k===String(i));
+const unique=(x,fn)=>dense(x)&&x.every(fn)&&new Set(x).size===x.length;
+const score=x=>nullable(x,v=>typeof v==='number'&&v>=0&&v<=10&&Number.isInteger(v*2));
+const runtime=x=>nullable(x,v=>int(v,1,100000));
+const zone=x=>typeof x==='string'&&/^(UTC|[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(x)&&x.length<=100;
+function dateFields(x){return (x.datePrecision==='unknown'&&x.effectiveAt===null&&x.timeZone===null)||(x.datePrecision==='instant'&&isInstant(x.effectiveAt)&&x.timeZone===null)||(x.datePrecision==='day'&&isDay(x.effectiveAt)&&zone(x.timeZone));}
+const base=['id','createdAt','updatedAt'];
+function record(x,fields){return exact(x,[...base,...fields])&&isUuid(x.id)&&isTimestamp(x.createdAt)&&isTimestamp(x.updatedAt)&&x.updatedAt>=x.createdAt;}
+const immutable=x=>x.createdAt===x.updatedAt;
+const distinctKeys=(xs,key)=>new Set(xs.map(key)).size===xs.length;
+// Physical deletion/compaction is intentionally gated until WP2.6. No
+// arbitrary Core ledger keys can remove events or domain records in this bundle.
+function system(x){
+ if(!exact(x,['version','devices','deletions'])||x.version!==1||!plain(x.devices)||!plain(x.deletions)||Object.keys(x.deletions).length!==0)return false;
+ return Object.entries(x.devices).every(([id,d])=>isUuid(id)&&
+ (exact(d,['createdAt','lastSeenAt','acknowledged'])||exact(d,['createdAt','lastSeenAt','acknowledged','deactivatedAt']))&&
+ isTimestamp(d.createdAt)&&isTimestamp(d.lastSeenAt)&&exact(d.acknowledged,[])&&(!Object.hasOwn(d,'deactivatedAt')||isTimestamp(d.deactivatedAt)));
+}
+const root=(x,keys)=>plain(x)&&x.appId===APP_ID&&x.schema===SCHEMA&&exact(x,Object.hasOwn(x,'__pwaSync')?[...keys,'__pwaSync']:keys)&&(!Object.hasOwn(x,'__pwaSync')||system(x.__pwaSync));
+export const isFoundation=x=>root(x,['appId','schema','stage'])&&x.stage==='foundation';
+const externalIds=x=>dense(x)&&x.every(e=>exact(e,['provider','value'])&&typeof e.provider==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(e.provider)&&text(e.value,128))&&distinctKeys(x,e=>e.provider);
+const specs={
+ mediaTitles:x=>record(x,['type','title','status','favorite','priority','notes','externalIds','removedAt'])&&one(x.type,['movie','series'])&&text(x.title)&&one(x.status,TITLE_STATUSES)&&typeof x.favorite==='boolean'&&int(x.priority,0,5)&&note(x.notes)&&externalIds(x.externalIds)&&nullable(x.removedAt,isTimestamp),
+ seasons:x=>record(x,['titleId','number','label','special'])&&isUuid(x.titleId)&&int(x.number,0,100000)&&nullable(x.label,text)&&typeof x.special==='boolean',
+ episodes:x=>record(x,['seasonId','number','label','releaseDay','runtimeMinutes'])&&isUuid(x.seasonId)&&int(x.number,1,100000)&&nullable(x.label,text)&&nullable(x.releaseDay,isDay)&&runtime(x.runtimeMinutes),
+ watchCycles:x=>record(x,['titleId','number','status','startedAt','completedAt'])&&isUuid(x.titleId)&&int(x.number,1)&&one(x.status,['active','completed','abandoned'])&&nullable(x.startedAt,isInstant)&&nullable(x.completedAt,isInstant)&&(x.status==='completed'||x.completedAt===null),
+ watchRecords:x=>record(x,['titleId','cycleId','episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId','voided'])&&isUuid(x.titleId)&&isUuid(x.cycleId)&&nullable(x.episodeId,isUuid)&&dateFields(x)&&runtime(x.durationMinutes)&&one(x.durationSource,['actual','estimate','unknown'])&&((x.durationSource==='unknown')===(x.durationMinutes===null))&&nullable(x.serviceId,isUuid)&&typeof x.voided==='boolean',
+ ratings:x=>record(x,['titleId','cycleId','score'])&&isUuid(x.titleId)&&nullable(x.cycleId,isUuid)&&score(x.score),
+ collections:x=>record(x,['name'])&&text(x.name),
+ collectionMembers:x=>record(x,['collectionId','titleId'])&&isUuid(x.collectionId)&&isUuid(x.titleId),
+ streamingServices:x=>record(x,['name','region','subscription'])&&text(x.name)&&typeof x.region==='string'&&/^[A-Z]{2}$/.test(x.region)&&typeof x.subscription==='boolean',
+ events:x=>record(x,['eventVersion','kind','aggregateId','entityId','watchCycleId','parentEventIds','recordedAt','effectiveAt','datePrecision','timeZone','source','payload'])&&immutable(x)&&x.eventVersion===1&&one(x.kind,EVENT_KINDS)&&nullable(x.aggregateId,isUuid)&&nullable(x.entityId,isUuid)&&nullable(x.watchCycleId,isUuid)&&unique(x.parentEventIds,isUuid)&&!x.parentEventIds.includes(x.id)&&isInstant(x.recordedAt)&&Date.parse(x.recordedAt)===x.createdAt&&dateFields(x)&&one(x.source,['manual','import','system'])&&eventPayload(x.kind,x.payload),
+ historyCheckpoints:x=>record(x,['recordedAt','coverage','reason'])&&immutable(x)&&isInstant(x.recordedAt)&&Date.parse(x.recordedAt)===x.createdAt&&one(x.coverage,['known','unknown'])&&one(x.reason,['initial','import','restore','gap']),
+ historyConflicts:x=>record(x,['kind','aggregateId','eventIds','state','resolutionEventId'])&&one(x.kind,['status','activeCycle','duplicateWatch','missingParent','projection'])&&nullable(x.aggregateId,isUuid)&&unique(x.eventIds,isUuid)&&x.eventIds.length>0&&one(x.state,['open','resolved'])&&nullable(x.resolutionEventId,isUuid)&&((x.state==='resolved')===(x.resolutionEventId!==null))
+};
+// Structural payload rules only; causal transitions and replay are WP2.3–2.5.
+// No arbitrary provider cache, tokens or free-text event payloads.
+function eventPayload(kind,p){
+ switch(kind){
+ case 'titleAdded':case 'titleRemoved':case 'titleRestored':case 'watchCycleStarted':case 'watchCycleCompleted':return exact(p,[]);
+ case 'statusChanged':return exact(p,['status'])&&one(p.status,TITLE_STATUSES);
+ case 'priorityChanged':return exact(p,['priority'])&&int(p.priority,0,5);
+ case 'ratingChanged':return exact(p,['score'])&&score(p.score);
+ case 'watchRecorded':case 'watchCorrected':return exact(p,['durationMinutes','durationSource','serviceId','episodeId'])&&runtime(p.durationMinutes)&&one(p.durationSource,['actual','estimate','unknown'])&&((p.durationSource==='unknown')===(p.durationMinutes===null))&&nullable(p.serviceId,isUuid)&&nullable(p.episodeId,isUuid);
+ case 'watchVoided':return exact(p,['targetEventId'])&&isUuid(p.targetEventId);
+ case 'availabilitySetChanged':return exact(p,['knownAiredRegularEpisodes','complete'])&&nullable(p.knownAiredRegularEpisodes,v=>int(v))&&typeof p.complete==='boolean'&&(!p.complete||p.knownAiredRegularEpisodes!==null);
+ case 'dataImported':return exact(p,['checkpointId'])&&isUuid(p.checkpointId);
+ case 'historyCheckpointCreated':return exact(p,['checkpointId'])&&isUuid(p.checkpointId);
+ case 'conflictResolved':return exact(p,['conflictId','chosenEventId'])&&isUuid(p.conflictId)&&isUuid(p.chosenEventId);
+ default:return false;
+ }
+}
+export function validateDomain(data){
+ if(!root(data,['appId','schema','stage',...COLLECTIONS])||data.stage!=='domain')return false;
+ const index={};const all=new Set();
+ for(const key of COLLECTIONS){
+  const list=data[key];if(!dense(list))return false;
+  const map=new Map();for(const r of list){if(!specs[key](r)||all.has(r.id))return false;all.add(r.id);map.set(r.id,r);}
+  index[key]=map;
+ }
+ const I=index, title=id=>I.mediaTitles.get(id), cycle=id=>I.watchCycles.get(id), episodeTitle=id=>I.seasons.get(I.episodes.get(id)?.seasonId)?.titleId;
+ const sameCycle=(id,t)=>cycle(id)?.titleId===t;
+ const has=(map,id)=>map.has(id);
+ if(!distinctKeys(data.seasons,r=>r.titleId+':'+r.number)||!distinctKeys(data.episodes,r=>r.seasonId+':'+r.number)||!distinctKeys(data.watchCycles,r=>r.titleId+':'+r.number)||!distinctKeys(data.ratings,r=>r.titleId+':'+r.cycleId)||!distinctKeys(data.collectionMembers,r=>r.collectionId+':'+r.titleId))return false;
+ const external=new Set();for(const t of data.mediaTitles)for(const e of t.externalIds){const k=JSON.stringify([t.type,e.provider,e.value]);if(external.has(k))return false;external.add(k);}
+ for(const s of data.seasons)if(title(s.titleId)?.type!=='series')return false;
+ for(const e of data.episodes)if(!has(I.seasons,e.seasonId))return false;
+ const active=new Set();for(const c of data.watchCycles){if(!title(c.titleId))return false;if(c.status==='active'){if(active.has(c.titleId))return false;active.add(c.titleId);}}
+ for(const r of data.watchRecords){const t=title(r.titleId);if(!t||!sameCycle(r.cycleId,r.titleId)||(t.type==='movie'?r.episodeId!==null:r.episodeId===null||episodeTitle(r.episodeId)!==r.titleId)||(r.serviceId!==null&&!has(I.streamingServices,r.serviceId)))return false;}
+ for(const r of data.ratings)if(!title(r.titleId)||(r.cycleId!==null&&!sameCycle(r.cycleId,r.titleId)))return false;
+ for(const r of data.collectionMembers)if(!title(r.titleId)||!has(I.collections,r.collectionId))return false;
+ const children=new Map(),indegree=new Map();
+ for(const e of data.events){
+  const global=one(e.kind,['dataImported','historyCheckpointCreated']);
+  if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):!title(e.aggregateId))return false;
+  if(e.watchCycleId!==null&&!sameCycle(e.watchCycleId,e.aggregateId))return false;
+  const k=e.kind,p=e.payload;
+  if(one(k,['titleAdded','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;
+  if(one(k,['watchCycleStarted','watchCycleCompleted'])&&(e.entityId!==e.watchCycleId||e.watchCycleId===null))return false;
+  if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
+  if(k==='ratingChanged'){const r=I.ratings.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;}
+  if(global&&!has(I.historyCheckpoints,p.checkpointId))return false;
+  if(k==='conflictResolved'&&(e.entityId!==p.conflictId||I.historyConflicts.get(p.conflictId)?.aggregateId!==e.aggregateId||!has(I.events,p.chosenEventId)))return false;
+  indegree.set(e.id,e.parentEventIds.length);
+  for(const parent of e.parentEventIds){if(!has(I.events,parent))return false;if(!children.has(parent))children.set(parent,[]);children.get(parent).push(e.id);}
+ }
+ // Iterative cycle detection; no wall-clock ordering assumptions.
+ const queue=[...indegree].filter(([,n])=>n===0).map(([id])=>id);
+ for(let i=0;i<queue.length;i++)for(const child of children.get(queue[i])||[]){const n=indegree.get(child)-1;indegree.set(child,n);if(n===0)queue.push(child);}
+ if(queue.length!==data.events.length)return false;
+ for(const c of data.historyConflicts)if((c.aggregateId!==null&&!title(c.aggregateId))||!c.eventIds.every(id=>has(I.events,id))||(c.resolutionEventId!==null&&(I.events.get(c.resolutionEventId)?.kind!=='conflictResolved'||I.events.get(c.resolutionEventId)?.payload.conflictId!==c.id)))return false;
+ return true;
+}
+export function validatePayload(data){try{return isFoundation(data)||validateDomain(data);}catch{return false;}}

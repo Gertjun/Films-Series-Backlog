@@ -1,0 +1,11 @@
+export const APP_ID='films-series-backlog';
+export const SCHEMA=1;
+export const COLLECTIONS=Object.freeze(['mediaTitles','seasons','episodes','watchCycles','watchRecords','ratings','collections','collectionMembers','streamingServices','events','historyCheckpoints','historyConflicts']);
+export const TITLE_STATUSES=Object.freeze(['backlog','inProgress','watched','paused','stopped']);
+export const EVENT_KINDS=Object.freeze(['titleAdded','titleRemoved','titleRestored','statusChanged','watchCycleStarted','watchCycleCompleted','watchRecorded','watchCorrected','watchVoided','ratingChanged','priorityChanged','availabilitySetChanged','dataImported','conflictResolved','historyCheckpointCreated']);
+export function emptyDomain(){return {appId:APP_ID,schema:SCHEMA,stage:'domain',...Object.fromEntries(COLLECTIONS.map(key=>[key,[]]))};}
+export const isUuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+export const isTimestamp=value=>Number.isSafeInteger(value)&&value>=0&&value<=8640000000000000;
+export function isInstant(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;}
+export function isDay(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&isInstant(value+'T00:00:00.000Z');}
+export function newIdentity(now=Date.now()){if(!isTimestamp(now))throw new TypeError('Invalid record timestamp');return {id:crypto.randomUUID(),createdAt:now,updatedAt:now};}

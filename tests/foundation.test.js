@@ -6,9 +6,11 @@ import { readFile } from 'node:fs/promises';
 
 test('strict app identity and empty foundation',()=>{
   const data=initialData();
-  assert.deepEqual(data,{appId:APP_ID,schema:SCHEMA,stage:'foundation'});
+  assert.equal(data.stage,'domain');
+  assert.equal(data.appId,APP_ID);
+  assert.equal(data.schema,SCHEMA);
   assert.equal(validatePayload(data),true);
-  for(const invalid of [{},{schema:1,items:[]},{schema:1,games:[]},{...data,appId:'project-tracker'},{...data,schema:2},{...data,stage:'domain'},{...data,mediaTitles:[]},{...data,__pwaSync:null}]) {
+  for(const invalid of [{},{schema:1,items:[]},{schema:1,games:[]},{...data,appId:'project-tracker'},{...data,schema:2},{...data,stage:'foundation'},{...data,mediaTitles:null},{...data,__pwaSync:null}]) {
     assert.equal(validatePayload(invalid),false);
     assert.throws(()=>migrate(invalid));
     assert.throws(()=>merge(data,invalid));

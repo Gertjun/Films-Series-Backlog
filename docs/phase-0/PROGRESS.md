@@ -1,3 +1,5 @@
 # Voortgang
 Fase 0 formeel geaccepteerd op 21243207fd5e705a5079ea3c48375252f1e93e67. Fase 1 formeel geaccepteerd op b22760b9f2449b79f36c497b7e0c1d3682483c81, [CI 47223897540](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47223897540), [technisch acceptatiebewijs](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7395120863), inclusief beperkingen. WP0.1–0.4 en WP1.1–1.5 gereed. 9/48 werkpakketten, 16% formeel gewogen. Fase 2 gestart: [herstelcontractpoort](../phase-2.md), karakterisatieproeven toegevoegd, CI nog open; geen WP2 afgerond. Fase 3–9 niet gestart. Geen merge/publicatieautorisatie. Open: centrale herstelbeslissing, causaliteit, privacyverwijdering, primaire TMDB-voorwaarden, runtimeprovider, prestatiegrenzen.
 D11 geaccepteerd; PWA-Core D28 v1.7.0 gepubliceerd en immutable; appkandidaat 0.2.0 pin en opt-in geïntegreerd op ontwikkelbranch. CI nog open. WP2.1–2.6 in uitvoering; geen WP2 formeel afgerond, 16% totaal geaccepteerd.
+
+Core-integratie v0.2.0 onafhankelijk groen (24/24). WP2.1/2.2 implementatiekandidaat v0.3.0, schema en identiteit; nieuwe CI open. Fase 2 nog niet geaccepteerd.
