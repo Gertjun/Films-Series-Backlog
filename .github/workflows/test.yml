@@ -49,4 +49,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/films-old"
           git archive c092bfae6d182ba90f1a2e2522fe72ee1019a195 | tar -x -C "$RUNNER_TEMP/films-old"
-          FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs
+          mkdir -p "$RUNNER_TEMP/films-previous"
+          git archive ef4f1390dacb06f1bf763cdb6550272a51964957 | tar -x -C "$RUNNER_TEMP/films-previous"
+          FILMS_PREVIOUS_ROOT="$RUNNER_TEMP/films-previous" FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs

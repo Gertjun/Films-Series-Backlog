@@ -1,6 +1,6 @@
 // Pure command application. The only UI adapter is executeCommand(ctx,...).
 // Existing events are never edited; no clock-based causal ordering.
-import {COLLECTIONS,isTimestamp,isInstant,newIdentity} from '../data/schema.js';
+import {COLLECTIONS,TITLE_DETAIL_FIELDS,TITLE_METADATA_FIELDS,isTimestamp,isInstant,newIdentity} from '../data/schema.js';
 import {migrate,validatePayload} from '../data/foundation.js';
 import {causalIndex} from '../history/causality.js';
 import {frontier} from '../history/coverage.js';
@@ -53,9 +53,15 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   entityId=r.id;emit('titleAdded',r.id,r.id,null,{},atNow);break;
  }
  case 'editTitle':{
-  check(c,['type','titleId'],['title','notes','favorite']);const r=title(c.titleId);entityId=r.id;
-  const fields=['favorite','notes','title'].filter(k=>Object.hasOwn(c,k)&&c[k]!==r[k]);
-  if(!fields.length){changed=false;break;}for(const k of fields)r[k]=c[k];touch(r);
+  check(c,['type','titleId'],TITLE_DETAIL_FIELDS);const r=title(c.titleId);entityId=r.id;
+  const normalized=k=>{
+   if(!TITLE_METADATA_FIELDS.includes(k))return c[k];
+   if(c[k]===undefined)reject();
+   return c[k]===null||Array.isArray(c[k])&&c[k].length===0?undefined:c[k];
+  };
+  const fields=TITLE_DETAIL_FIELDS.filter(k=>Object.hasOwn(c,k)&&!equal(normalized(k),r[k]));
+  if(!fields.length){changed=false;break;}
+  for(const k of fields){const value=normalized(k);if(value===undefined&&TITLE_METADATA_FIELDS.includes(k))delete r[k];else r[k]=value;}touch(r);
   // Only field names are historical; never duplicate personal note text in events.
   emit('titleDetailsChanged',r.id,r.id,null,{fields},atNow);break;
  }
@@ -157,8 +163,16 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
  }
  case 'addCollectionMember':{
   check(c,['type','collectionId','titleId']);title(c.titleId);get('collections',c.collectionId);
-  const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);if(old){changed=false;entityId=old.id;break;}
-  entityId=add('collectionMembers',{collectionId:c.collectionId,titleId:c.titleId}).id;break;
+  const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);
+  if(old){entityId=old.id;if(old.active!==false){changed=false;break;}old.active=true;touch(old);}
+  else entityId=add('collectionMembers',{collectionId:c.collectionId,titleId:c.titleId,active:true}).id;
+  emit('collectionMembershipChanged',c.titleId,entityId,null,{active:true},atNow);break;
+ }
+ case 'removeCollectionMember':{
+  check(c,['type','collectionId','titleId']);title(c.titleId);get('collections',c.collectionId);
+  const old=d.collectionMembers.find(x=>x.collectionId===c.collectionId&&x.titleId===c.titleId);if(!old)reject();
+  entityId=old.id;if(old.active===false){changed=false;break;}old.active=false;touch(old);
+  emit('collectionMembershipChanged',c.titleId,entityId,null,{active:false},atNow);break;
  }
  default:reject();
  }

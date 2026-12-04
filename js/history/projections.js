@@ -1,6 +1,6 @@
 // Read-only historical projection. Structural validity is necessary, not sufficient.
 import {validatePayload} from '../data/validation.js';
-import {TITLE_STATUSES,isInstant,isDay} from '../data/schema.js';
+import {TITLE_STATUSES,TITLE_METADATA_FIELDS,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
 import {closure,frontier} from './coverage.js';
@@ -55,7 +55,7 @@ export function auditHistory(data){
   const events=byAggregate.get(t.id)??[],p=titleProjection(events,ci,conflicts);
   const open=data.historyConflicts.filter(c=>c.aggregateId===t.id&&c.kind==='status'&&c.state==='open');
   const changed=new Set(events.filter(e=>e.kind==='titleDetailsChanged').flatMap(e=>e.payload.fields));
-  if((t.favorite&&!changed.has('favorite'))||(t.notes!==''&&!changed.has('notes')))bad('detailEvidence',t.id);
+  if((t.favorite&&!changed.has('favorite'))||(t.notes!==''&&!changed.has('notes'))||TITLE_METADATA_FIELDS.some(k=>Object.hasOwn(t,k)&&!changed.has(k)))bad('detailEvidence',t.id);
   const explicit=p.status===null&&open.some(c=>equal([...c.eventIds].sort(compareId),p.statusHeads))&&p.statuses?.includes(t.status);
   if(!p.valid||(!explicit&&p.status!==t.status)||p.priority!==t.priority||p.removedAt!==t.removedAt||(p.status!==null&&open.length))bad('titleProjection',t.id);
  }
@@ -96,6 +96,10 @@ export function auditHistory(data){
  for(const r of data.watchCycles){
   const p=cycleProjection((byEntity.get(r.id)??[]).filter(e=>cycleKinds.includes(e.kind)),ci);
   if(!p||!equal(p,pick(r,['status','startedAt','completedAt'])))bad('cycleProjection',r.id);
+ }
+ for(const r of data.collectionMembers){
+  const heads=ci.maxima((byEntity.get(r.id)??[]).filter(e=>e.kind==='collectionMembershipChanged'));
+  if(heads.length?(!Object.hasOwn(r,'active')||heads.some(e=>e.payload.active!==r.active)):Object.hasOwn(r,'active'))bad('membershipProjection',r.id);
  }
  for(const r of data.ratings){
   const es=ci.maxima((byEntity.get(r.id)??[]).filter(e=>e.kind==='ratingChanged')),values=es.map(e=>e.payload.score);

@@ -1,4 +1,4 @@
-import {COLLECTIONS,emptyDomain} from './schema.js';
+import {COLLECTIONS,TITLE_DETAIL_FIELDS,emptyDomain} from './schema.js';
 import {validatePayload} from './validation.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 import {canonical,equal,compareId,causalIndex,conflictIdentity} from '../history/causality.js';
@@ -62,17 +62,33 @@ function mergeDetail(field,a,b,ctx){
  if(l===r)fail('concurrentDetail');
  return l?a[field]:b[field];
 }
+function mergeMembership(a,b,ctx){
+ const stable=r=>({id:r.id,createdAt:r.createdAt,collectionId:r.collectionId,titleId:r.titleId});
+ if(!equal(stable(a),stable(b)))fail('recordIdentity');
+ const events=es=>es.filter(e=>e.entityId===a.id&&e.kind==='collectionMembershipChanged');
+ for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]]){
+  const heads=ci.maxima(events(source.events));
+  if(!heads.length){if(Object.hasOwn(record,'active'))fail('missingMembershipEvidence');}
+  else if(!Object.hasOwn(record,'active')||heads.some(e=>e.payload.active!==record.active))fail('membershipProjection');
+ }
+ const heads=ctx.cu.maxima(events(ctx.out.events));
+ if(!heads.length)fail('recordConflict');
+ const active=heads[0].payload.active;
+ if(heads.some(e=>e.payload.active!==active))fail('concurrentMembership');
+ return {...stable(a),updatedAt:Math.max(a.updatedAt,b.updatedAt),active};
+}
 function mergeRecord(key,a,b,ctx){
  if(equal(a,b))return a;
  if(a.createdAt!==b.createdAt)fail('recordIdentity');
+ if(key==='collectionMembers')return mergeMembership(a,b,ctx);
  const names={mediaTitles:['status','priority','removedAt'],watchCycles:['cycle'],ratings:['rating'],watchRecords:['watch']}[key];
  if(!names)fail('recordConflict');
- const details=key==='mediaTitles'?['title','notes','favorite']:[];
+ const details=key==='mediaTitles'?TITLE_DETAIL_FIELDS:[];
  const mutable=new Set(['updatedAt',...details,...names.flatMap(n=>fields[n])]);
  const stable=r=>Object.fromEntries(Object.entries(r).filter(([k])=>!mutable.has(k)));
  if(!equal(stable(a),stable(b)))fail('recordIdentity');
  const out={...a,updatedAt:Math.max(a.updatedAt,b.updatedAt)};
- for(const field of details)out[field]=mergeDetail(field,a,b,ctx);
+ for(const field of details){const value=mergeDetail(field,a,b,ctx);if(value===undefined)delete out[field];else out[field]=value;}
  for(const name of names){
   const av=valueOf(a,name),bv=valueOf(b,name);
   if(equal(av,bv)&&name!=='status')continue;

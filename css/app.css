@@ -19,3 +19,11 @@
 .film-detail textarea {width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;resize:vertical;}
 .film-watch-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding:8px 0;}
 @media (min-width:900px){.film-filters{grid-template-columns:2fr 1fr 1fr;}.film-filters .field:first-child{grid-column:auto;}}
+
+/* Phase 3: bounded list keeps scroll position without persistent private UI state. */
+.film-list {max-height: min(58vh, 640px);overflow-y:auto;overscroll-behavior:contain;padding:2px;}
+.film-metadata summary,.film-watch-row summary {cursor:pointer;font-weight:600;}
+.film-metadata form {margin-top:8px;}
+.film-membership {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
+.film-filters .field {min-width:0;}
+.film-filters select {max-width:100%;}

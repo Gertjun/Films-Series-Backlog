@@ -1,4 +1,7 @@
 # Changelog
+## 0.14.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Optionele handmatige filmmetadata, titelvarianten, releasejaar/genre-filters en speelduursortering. Historische kijktijdschatting uit bekende runtime, niet achteraf herberekenen. Causale collectielidmaatschapmutaties zonder fysieke verwijdering; behoud filters in DOM tijdens ontgrendelde sessie. Uitgebreide compatibiliteitsproeven.
+
 ## 0.13.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Kijkmomentcorrectie, aparte rondebeoordelingen, expliciete dubbele-kijkmomentresolutie, collectie-aanmaak/lidmaatschap en gecombineerde filters. Upgradeproef wacht op daadwerkelijke sessievergrendeling en documentnavigatie; onafhankelijke CI vereist.
 

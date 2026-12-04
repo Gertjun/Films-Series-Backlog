@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,join} from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
-const oldRoot=process.env.FILMS_OLD_ROOT;
+const oldRoot=process.env.FILMS_OLD_ROOT,previousRoot=process.env.FILMS_PREVIOUS_ROOT;
+assert.ok(previousRoot,'Archive exact previous film-library version too.');
 assert.ok(oldRoot,'Use the archived exact old commit, not a modeled validator.');
 const mime={'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 let root=oldRoot;
@@ -56,12 +57,12 @@ try{
  await page.locator('#update-banner').waitFor();
  await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),page.locator('#update-btn').click()]);
  await page.waitForLoadState('load');
- await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.13.0');
+ await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.14.0');
  await locked();
  await unlock();
- const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
+ const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;const added=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'});d=applyCommand(added.data,{type:'editTitle',titleId:added.entityId,runtimeMinutes:90}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
  const keys=await page.evaluate(()=>caches.keys());
- assert.ok(keys.includes('shell:/films/:0.13.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ assert.ok(keys.includes('shell:/films/:0.14.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
  await page.locator('#btn-lock').click();await locked();
  await ctx.setOffline(true);await page.reload();await locked();await unlock();
  assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);
@@ -73,16 +74,18 @@ try{
  await ctx.close();
  // Actual older code, isolated browser context with the identical encrypted
  // current local storage. Do not rely on a modeled old validator.
- root=oldRoot;
+ for(const [version,path] of [['0.2.0',oldRoot],['0.13.0',previousRoot]]){
+ root=path;
  const legacy=await browser.newContext({storageState:storage,serviceWorkers:'block',acceptDownloads:true});
  await legacy.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
  const p=await legacy.newPage();p.setDefaultTimeout(30000);await p.goto(url);
- assert.equal(await p.evaluate(async()=> (await import('./js/config.js')).APP.version),'0.2.0');
+ assert.equal(await p.evaluate(async()=> (await import('./js/config.js')).APP.version),version);
  await p.locator('#screen-lock').waitFor();await p.locator('#form-unlock [name=password]').fill(password);await p.locator('#form-unlock [type=submit]').click();
  await p.locator('#btn-invalid-payload-export').waitFor();
  assert.equal(await p.locator('#screen-app').isVisible(),false);
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),vaultKey),currentRaw);
  assert.equal(await p.evaluate(async()=> (await import('./js/core/vault.js')).isUnlocked()),false);
  await legacy.close();
+ }
  console.log('PASS: exact old v0.2.0 browser, serviceworker user update, persisted migration, offline history, old browser fail-closed without rewriting ciphertext');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

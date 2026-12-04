@@ -54,3 +54,36 @@ test('collection creation plus membership is one atomic action, idempotent membe
  assert.deepEqual(listFilms(g,{rating:'unrated'}).map(x=>x.id),[b.entityId]);assert.equal(listFilms(g,{collection:id,rating:'unrated'}).length,0);
  assert.ok(validateVaultPayload(g));assert.equal(reconcilePayload(g,b.data,{operation:'restore'}).collectionMembers.length,1);
 });
+
+test('optional manual metadata has causal field markers, aliases, genre/year filters and stable historical runtime estimate',()=>{
+ const a=add(),id=a.entityId,b=act(a.data,{type:'editMovieMetadata',titleId:id,metadata:{originalTitle:'Original fixture',alternativeTitles:['Alternate fixture'],genres:['Drama'],releaseYear:2020,runtimeMinutes:100}},1);
+ assert.deepEqual(b.events.at(-1).payload.fields,['alternativeTitles','genres','originalTitle','releaseYear','runtimeMinutes']);
+ assert.equal(matchingFilms(b,'alternate fixture')[0].id,id);assert.deepEqual(listFilms(b,{query:'original',genre:'genre:drama',year:'2020'}).map(x=>x.id),[id]);
+ const w=act(b,{type:'logMovieWatch',titleId:id,day:null,durationMinutes:null},2);
+ assert.equal(w.watchRecords[0].durationMinutes,100);assert.equal(w.watchRecords[0].durationSource,'estimate');
+ const c=act(w,{type:'editMovieMetadata',titleId:id,metadata:{runtimeMinutes:120}},3);
+ assert.equal(c.watchRecords[0].durationMinutes,100);
+ const unknown=act(c,{type:'logMovieWatch',titleId:id,day:null,durationMinutes:null,useRuntime:false},4);
+ assert.equal(unknown.watchRecords.at(-1).durationMinutes,null);
+ const cleared=act(unknown,{type:'editMovieMetadata',titleId:id,metadata:{genres:[],runtimeMinutes:null}},5);
+ assert.equal(Object.hasOwn(cleared.mediaTitles[0],'runtimeMinutes'),false);assert.equal(Object.hasOwn(cleared.mediaTitles[0],'genres'),false);
+ assert.deepEqual(merge(cleared,c),merge(c,cleared));assert.equal(Object.hasOwn(merge(cleared,c).mediaTitles[0],'runtimeMinutes'),false);
+ assert.ok(validateVaultPayload(cleared));const forged=structuredClone(a.data);forged.mediaTitles[0].runtimeMinutes=99;assert.equal(validateVaultPayload(forged),false);
+ assert.throws(()=>act(a.data,{type:'editMovieMetadata',titleId:id,metadata:{releaseYear:2020,releaseDay:'2021-01-01'}}));
+});
+test('independent metadata fields merge causally; conflicting same field and alias duplicate fail closed',()=>{
+ const a=add(),id=a.entityId,b=act(a.data,{type:'editMovieMetadata',titleId:id,metadata:{genres:['Drama']}},1),c=act(a.data,{type:'editMovieMetadata',titleId:id,metadata:{runtimeMinutes:90}},2);
+ const joined=merge(b,c);assert.deepEqual(joined.mediaTitles[0].genres,['Drama']);assert.equal(joined.mediaTitles[0].runtimeMinutes,90);assert.ok(validateVaultPayload(joined));
+ const other=act(a.data,{type:'editMovieMetadata',titleId:id,metadata:{genres:['Comedy']}},3);assert.throws(()=>merge(b,other),/concurrentDetail/);
+ const second=add(joined,'Other fixture');assert.throws(()=>act(second.data,{type:'editMovieMetadata',titleId:second.entityId,metadata:{originalTitle:'Film A'}}),/bestaat al/);
+});
+test('collection removal and re-add preserve identity and events, old restore cannot resurrect removed membership',()=>{
+ const a=add(),id=a.entityId,b=act(a.data,{type:'addMovieToCollection',titleId:id,name:'Fixture group'},1),collection=b.collections[0].id,member=b.collectionMembers[0].id;
+ const c=act(b,{type:'removeMovieFromCollection',titleId:id,collectionId:collection},2);
+ assert.equal(c.collectionMembers[0].active,false);assert.equal(listFilms(c,{collection}).length,0);assert.deepEqual(c.events.slice(0,b.events.length),b.events);
+ const restored=reconcilePayload(c,b,{operation:'restore'});assert.equal(restored.collectionMembers[0].active,false);assert.ok(validateVaultPayload(restored));
+ const d=act(c,{type:'addMovieToCollection',titleId:id,collectionId:collection},3);assert.equal(d.collectionMembers[0].id,member);assert.equal(d.collectionMembers[0].active,true);assert.equal(listFilms(d,{collection}).length,1);assert.equal(merge(c,d).collectionMembers[0].active,true);
+ const forged=structuredClone(c);forged.collectionMembers[0].active=true;assert.equal(validateVaultPayload(forged),false);
+ const legacy=structuredClone(b);legacy.events.pop();delete legacy.collectionMembers[0].active;assert.ok(validateVaultPayload(legacy));
+ const removed=act(legacy,{type:'removeMovieFromCollection',titleId:id,collectionId:collection},4);assert.ok(validateVaultPayload(removed));assert.equal(reconcilePayload(removed,legacy,{operation:'restore'}).collectionMembers[0].active,false);
+});

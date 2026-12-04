@@ -28,9 +28,9 @@ test('ratings retain null versus zero and no-op does not append event',()=>{
  const s=session(),t=movie(s);const r=s.cmd('setRating',{titleId:t,score:null}).entityId;
  assert.equal(s.cmd('setRating',{titleId:t,score:0}).entityId,r);assert.equal(s.cmd('setRating',{titleId:t,score:0}).changed,false);assert.deepEqual(s.data.events.filter(e=>e.kind==='ratingChanged').map(e=>e.payload.score),[null,0]);
 });
-test('nonhistorical collection and service setup do not invent viewing events',()=>{
+test('collection membership events and service setup do not invent viewing events',()=>{
  const s=session(),t=movie(s),c=s.cmd('addCollection',{name:'Fixture'}).entityId;
- s.cmd('addCollectionMember',{collectionId:c,titleId:t});assert.equal(s.cmd('addCollectionMember',{collectionId:c,titleId:t}).changed,false);s.cmd('addService',{name:'Fixture service',region:'NL',subscription:true});assert.equal(s.data.events.length,1);
+ s.cmd('addCollectionMember',{collectionId:c,titleId:t});assert.equal(s.cmd('addCollectionMember',{collectionId:c,titleId:t}).changed,false);s.cmd('addService',{name:'Fixture service',region:'NL',subscription:true});assert.deepEqual(s.data.events.map(e=>e.kind),['titleAdded','collectionMembershipChanged']);
 });
 test('invalid commands do not change original records/events',()=>{
  const s=session(),t=movie(s),cycle=s.cmd('startCycle',{titleId:t}).entityId,before=structuredClone(s.data);

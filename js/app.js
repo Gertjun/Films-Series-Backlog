@@ -1,7 +1,7 @@
 import { h } from './core/dom.js';
 import { card, emptyState } from './core/ui.js';
 import { APP } from './config.js';
-import { renderLibrary } from './screens/library.js';
+import { renderLibrary,captureLibraryState } from './screens/library.js';
 import { SCHEMA, initialData, migrate, merge, getMutationTimestamp } from './data/foundation.js';
 
 const themes = [['','Systeem'],['light','Licht'],['dark','Donker'],['black','Zwart'],['navy','Nachtblauw'],['soft','Zacht'],['contrast','Hoog contrast']];
@@ -32,6 +32,7 @@ export const app = {
   schemaVersion: SCHEMA, initialData, migrate, merge, getMutationTimestamp,
   render(root,ctx) {
     if (ctx.screen === 'library') { renderLibrary(root,ctx); return; }
+    const libraryState=captureLibraryState(root);
     const texts = {
       library: ['Nog geen titels','Films en series toevoegen wordt beschikbaar na de volgende ontwikkelfasen.'],
       history: ['Nog geen kijkgeschiedenis','Kijkregistratie wordt pas na het gevalideerde gegevensmodel beschikbaar.'],
@@ -49,5 +50,6 @@ export const app = {
       const [title,description] = texts[ctx.screen] ?? texts.library;
       root.replaceChildren(card(null,emptyState(title,description)));
     }
+    if(libraryState)root.append(libraryState);
   }
 };
