@@ -756,14 +756,30 @@ try {
     const previous=localStorage.getItem(v.KEYS.vault),revision=v.getPersistedRevision(),env=v.getEnvelope();
     const candidate={...env,payload:await encryptJSON(normal,v.getDataKey())};
     const bytes=new TextEncoder().encode(JSON.stringify(candidate)).byteLength;
-    let rejected=false;try{await v.setData(normal);await v.flush();}catch(e){rejected=true;}
+    // Independently verify the write rejection and the subsequent durability
+    // acknowledgement. Neither may silently succeed when storage is full.
+    let writeError=null,flushError=null;
+    try{await v.setData(normal);}catch(e){writeError={name:e.name,message:e.message};}
+    try{await v.flush();}catch(e){flushError={name:e.name,targetRevision:e.targetRevision,causeName:e.cause?.name,causeMessage:e.cause?.message};}
     const state=v.getStorageStatus(),unchanged=localStorage.getItem(v.KEYS.vault)===previous;
     const readable=JSON.stringify(await decryptJSON(JSON.parse(previous).payload,v.getDataKey()))===JSON.stringify(small);
     // No reset or retry of the failed candidate; disposable browser context.
-    return {bytes,previousBytes:new TextEncoder().encode(previous).byteLength,rejected,unchanged,readable,pending:state.pending,lastError:state.lastError,persistedUnchanged:v.getPersistedRevision()===revision};
+    return {bytes,previousBytes:new TextEncoder().encode(previous).byteLength,writeError,flushError,unchanged,readable,pending:state.pending,lastError:state.lastError,previousRevision:revision,requestedRevision:state.requestedRevision,persistedRevision:state.persistedRevision,persistedUnchanged:v.getPersistedRevision()===revision};
   });
-  assert.equal(quota.rejected,true);assert.equal(quota.unchanged,true);assert.equal(quota.readable,true);assert.equal(quota.pending,true);assert.equal(quota.persistedUnchanged,true);
-  assert.match(quota.lastError?.message??'',/opslag.*vol/i);
-  console.log('CAPACITY LIMIT: legacy localStorage rejected the normal encrypted fixture; previous durable envelope intact, pending remains',JSON.stringify(quota));
+  const quotaMessage='De opslag op dit apparaat is vol.';
+  assert.equal(quota.writeError?.message,quotaMessage);
+  assert.equal(quota.flushError?.name,'StorageWriteError');
+  assert.equal(quota.flushError?.causeMessage,quotaMessage);
+  assert.equal(quota.requestedRevision,quota.previousRevision+1);
+  assert.equal(quota.flushError.targetRevision,quota.requestedRevision);
+  assert.equal(quota.persistedRevision,quota.previousRevision);
+  assert.equal(quota.unchanged,true);assert.equal(quota.readable,true);assert.equal(quota.pending,true);assert.equal(quota.persistedUnchanged,true);
+  // Known Core 1.10.0 defect: save() wraps the quota DOMException in Error,
+  // then getStorageStatus() matches the name instead of the message.
+  // This is a characterization of the pinned legacy defect, NOT a pass
+  // for quota diagnostics or capacity. Replace with the required specific
+  // status assertion when the official D33 release is integrated.
+  assert.deepEqual(quota.lastError,{name:'Error',message:'Opslaan is mislukt.'});
+  console.log('CAPACITY LIMIT / KNOWN LEGACY DIAGNOSTIC DEFECT: quota write and flush rejected; prior durable envelope intact, pending remains; generic status message requires official D33 fix',JSON.stringify(quota));
   await quotaContext.close();
 } finally {await browser?.close();await new Promise(r=>server.close(r));}
