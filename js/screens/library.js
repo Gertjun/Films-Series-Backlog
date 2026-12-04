@@ -40,14 +40,14 @@ export function renderLibrary(root,ctx){
  }
  function renderRows(){
   const v=formValues(filters),d=ctx.data,rows=listFilms(d,{...v,favorite:!!v.favorite,removed:!!v.removed});
-  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' films'),rows.length?rows.map(t=>{
+  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' films'),...(rows.length?rows.map(t=>{
    const conflicts=d.historyConflicts.some(c=>c.aggregateId===t.id&&c.state==='open');
    const rating=d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null)?.score??null;
    return h('button',{type:'button',class:'film-row',dataset:{filmId:t.id},onClick:()=>open(t.id)},
     h('span',{class:'film-poster-placeholder','aria-hidden':'true'},'▣'),
     h('span',{class:'film-row-main'},h('strong',{},t.title),h('span',{class:'hint'},conflicts?'Conflict – status onzeker':STATUS_LABELS[t.status]+' · Prioriteit '+t.priority)),
     h('span',{class:'film-row-end'},t.favorite?'★':'',rating===null?'—':String(rating)));
-  }):emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.'));
+  }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]));
  }
  filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',renderRows);filters.addEventListener('change',renderRows);
  root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
