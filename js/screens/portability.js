@@ -50,7 +50,7 @@ export function renderPortability(ctx){
    const bytes=new Uint8Array(await selected.arrayBuffer());if(!valid())return;
    const review=preparePortableImport(ctx.data,bytes);if(!valid()){discardPortableImport(review.handle);return;}
    current=review.handle;show(review,valid);status.textContent='Importvoorbeeld gereed. Nog niets opgeslagen.';
-  }catch(e){if(valid())clear(e instanceof PortableCapacityError?e.message+' Ook het samengevoegde resultaat moet binnen de grens blijven. Niets geïmporteerd.':'Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
+  }catch(e){if(valid())clear(e instanceof PortableCapacityError?e.message+' Niets geïmporteerd. De recordgrens geldt ook voor het samengevoegde resultaat.':'Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
  });
  host.append(h('p',{class:'hint'},'Persoonlijke JSON bevat leesbare titels, notities en kijkhistorie, ook logisch verwijderde en ingetrokken registraties. Geen wachtwoord, sleutel, passkey, token of synchronisatieadministratie.'),
   button('Persoonlijke JSON exporteren',async()=>{
@@ -63,7 +63,7 @@ export function renderPortability(ctx){
   }),
   h('label',{class:'field'},h('span',{},'Persoonlijk JSON-bestand kiezen (max. 16 MiB en 20.000 records)'),file),
   status,panel,
-  h('p',{class:'hint'},'De grenzen gelden ook voor export en het samengevoegde importresultaat. Er worden geen records weggelaten. Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling. De technische Core-export in Instellingen is géén persoonlijk JSON-importbestand en kan synchronisatieadministratie bevatten.'),
+  h('p',{class:'hint'},'Beide grenzen gelden voor import- en exportbestanden. Het samengevoegde resultaat mag ook maximaal 20.000 records bevatten. Er worden geen records weggelaten. Import voegt geldige gegevens samen, zonder de actuele sleutel of apparaatinstellingen te vervangen. CSV is een afzonderlijke beperkte bibliotheekuitwisseling. De technische Core-export in Instellingen is géén persoonlijk JSON-importbestand en kan synchronisatieadministratie bevatten.'),
   button('Versleutelde back-up en herstel',()=>{clear();ctx.openSettings('backup');}));
  return card('Import en export',host);
 }
