@@ -5,7 +5,7 @@ import {migrate,validatePayload} from '../data/foundation.js';
 import {causalIndex} from '../history/causality.js';
 import {frontier} from '../history/coverage.js';
 import {auditHistory} from '../history/projections.js';
-import {seriesEvidence,dayInZone,cycleKinds} from '../history/series-evidence.js';
+import {seriesEvidence,dayInZone,cycleKinds,catalogRecordFacts} from '../history/series-evidence.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 const reject=()=>{throw new Error('Ongeldige of niet toegestane domeinmutatie.');};
 const keys=(x,required,optional=[])=>x&&Object.getPrototypeOf(x)===Object.prototype&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
@@ -83,10 +83,31 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
  }
  case 'addEpisode':{
-  check(c,['type','seasonId','number'],['label','releaseDay','runtimeMinutes']);const s=get('seasons',c.seasonId),t=title(s.titleId);
+  check(c,['type','seasonId','number'],['label','releaseDay','runtimeMinutes']);const s=get('seasons',c.seasonId),t=title(s.titleId);if(s.archived===true)reject();
   const r=add('episodes',{seasonId:s.id,number:c.number,label:c.label??null,releaseDay:c.releaseDay??null,runtimeMinutes:c.runtimeMinutes??null,catalogVersion:1});entityId=r.id;
   emit('episodeAdded',t.id,r.id,null,{seasonId:r.seasonId,number:r.number,releaseDay:r.releaseDay,runtimeMinutes:r.runtimeMinutes},atNow);
   emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
+ }
+ case 'observeLegacyCatalog':{
+  check(c,['type','titleId','confirm']);const t=title(c.titleId);if(t.type!=='series'||c.confirm!==true)reject();entityId=t.id;changed=false;
+  const ss=d.seasons.filter(s=>s.titleId===t.id);
+  for(const s of ss.filter(s=>s.catalogVersion!==1)){s.catalogVersion=1;touch(s);emit('seasonObserved',t.id,s.id,null,catalogRecordFacts('seasons',s),atNow);changed=true;}
+  for(const e of d.episodes.filter(e=>ss.some(s=>s.id===e.seasonId)&&e.catalogVersion!==1)){e.catalogVersion=1;touch(e);emit('episodeObserved',t.id,e.id,null,catalogRecordFacts('episodes',e),atNow);changed=true;}
+  break;
+ }
+ case 'correctSeason':case 'correctEpisode':{
+  const season=c.type==='correctSeason',key=season?'seasons':'episodes',idKey=season?'seasonId':'episodeId',fields=season?['number','special','label','archived']:['number','releaseDay','runtimeMinutes','label','archived'];
+  check(c,['type',idKey],fields);
+  const r=get(key,c[idKey]),s=season?r:get('seasons',r.seasonId),t=title(s.titleId);
+  if(r.catalogVersion!==1)throw Error('Bevestig eerst de bestaande catalogusobservatie.');
+  if(!season&&s.archived===true&&c.archived!==true)throw Error('Herstel eerst het seizoen.');
+  const next={...r,...Object.fromEntries(fields.filter(k=>Object.hasOwn(c,k)).map(k=>[k,c[k]]))};
+  if(season&&next.number===0&&!next.special)reject();
+  entityId=r.id;const labelChanged=next.label!==r.label;
+  if(fields.every(k=>k==='archived'?(next[k]===true)===(r[k]===true):equal(next[k],r[k]))){changed=false;break;}
+  if(Object.hasOwn(c,'archived')&&typeof c.archived!=='boolean')reject();
+  Object.assign(r,next,{archived:next.archived===true});touch(r);
+  emit(season?'seasonCorrected':'episodeCorrected',t.id,r.id,null,{...catalogRecordFacts(key,r),archived:r.archived,labelChanged},atNow);break;
  }
  case 'setSeriesLifecycle':{
   check(c,['type','titleId','state']);const t=title(c.titleId);if(t.type!=='series'||!['unknown','ongoing','ended'].includes(c.state))reject();
@@ -133,6 +154,7 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
  case 'recordWatch':{
   check(c,['type','cycleId'],['episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId']);
   const cycle=get('watchCycles',c.cycleId);title(cycle.titleId);if(cycle.status!=='active')reject();
+  if(c.episodeId!=null){const e=get('episodes',c.episodeId);if(e.archived===true||get('seasons',e.seasonId).archived===true)reject();}
   const r=add('watchRecords',{titleId:cycle.titleId,cycleId:cycle.id,episodeId:c.episodeId??null,...viewing(c),voided:false});entityId=r.id;
   emit('watchRecorded',r.titleId,r.id,r.cycleId,watchPayload(r),r);break;
  }

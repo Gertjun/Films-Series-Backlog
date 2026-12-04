@@ -3,7 +3,7 @@ import {validatePayload} from '../data/validation.js';
 import {TITLE_STATUSES,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
-import {cycleKinds,cycleProjection,catalogAt,catalogFacts,completionEvidence,dayInZone} from './series-evidence.js';
+import {cycleKinds,cycleProjection,catalogAt,catalogFacts,completionEvidence,dayInZone,catalogRecordProjection} from './series-evidence.js';
 import {closure,frontier} from './coverage.js';
 const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
 const watchKeys=['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId'];
@@ -86,14 +86,12 @@ export function auditHistory(data){
    }
   }else if(c.kind!=='status'&&c.state==='resolved')bad('unsupportedResolution',c.id);
  }
- for(const r of data.seasons){
-  const origins=(byEntity.get(r.id)??[]).filter(e=>e.kind==='seasonAdded');
-  if(r.catalogVersion===1?origins.length!==1:origins.length!==0)bad('seasonOrigin',r.id);
- }
+ for(const r of data.seasons)if(!catalogRecordProjection('seasons',r,byEntity.get(r.id)??[],ci))bad('seasonProjection',r.id);
  for(const r of data.episodes){
-  const origins=(byEntity.get(r.id)??[]).filter(e=>e.kind==='episodeAdded'),season=(byEntity.get(r.seasonId)??[]).find(e=>e.kind==='seasonAdded');
-  if(r.catalogVersion===1?origins.length!==1:origins.length!==0)bad('episodeOrigin',r.id);
-  if(season&&origins.length===1&&!ci.precedes(season.id,origins[0].id))bad('episodeSeasonCausality',r.id);
+  const events=byEntity.get(r.id)??[],origin=events.find(e=>e.kind==='episodeAdded'||e.kind==='episodeObserved');
+  const season=(byEntity.get(r.seasonId)??[]).find(e=>e.kind==='seasonAdded');
+  if(!catalogRecordProjection('episodes',r,events,ci))bad('episodeProjection',r.id);
+  if(season&&origin&&!ci.precedes(season.id,origin.id))bad('episodeSeasonCausality',r.id);
  }
  for(const r of data.watchRecords){
   const events=(byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind));

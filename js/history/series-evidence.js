@@ -1,6 +1,18 @@
 import {causalIndex,compareId,equal} from './causality.js';
 export const cycleKinds=['watchCycleStarted','watchCycleCompleted','seriesCycleCompleted','watchCycleReopened'];
-export const catalogKinds=['seasonAdded','episodeAdded','seasonCorrected','episodeCorrected'];
+export const catalogKinds=['seasonAdded','episodeAdded','seasonObserved','episodeObserved','seasonCorrected','episodeCorrected'];
+export const catalogEventKinds=key=>key==='seasons'?['seasonAdded','seasonObserved','seasonCorrected']:['episodeAdded','episodeObserved','episodeCorrected'];
+export function catalogRecordFacts(key,r){return key==='seasons'?{number:r.number,special:r.special}:{seasonId:r.seasonId,number:r.number,releaseDay:r.releaseDay,runtimeMinutes:r.runtimeMinutes};}
+export function catalogRecordProjection(key,r,events,ci){
+ const kinds=catalogEventKinds(key),xs=events.filter(e=>e.entityId===r.id&&kinds.includes(e.kind));
+ if(r.catalogVersion!==1)return xs.length===0&&!Object.hasOwn(r,'archived');
+ const origins=xs.filter(e=>kinds.slice(0,2).includes(e.kind)),heads=ci.maxima(xs);
+ if(origins.length!==1||heads.length!==1||xs.some(e=>e.id!==origins[0].id&&!ci.precedes(origins[0].id,e.id)))return false;
+ const h=heads[0],facts=catalogRecordFacts(key,r);
+ if(!Object.entries(facts).every(([k,v])=>equal(v,h.payload[k])))return false;
+ if(h.kind===kinds[2])return Object.hasOwn(r,'archived')&&r.archived===h.payload.archived;
+ return !Object.hasOwn(r,'archived');
+}
 const finished=e=>['watchCycleCompleted','seriesCycleCompleted'].includes(e.kind);
 const active=e=>['watchCycleStarted','watchCycleReopened'].includes(e.kind);
 export function dayInZone(now,zone){

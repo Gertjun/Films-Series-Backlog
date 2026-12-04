@@ -1,6 +1,6 @@
 import {h,formValues} from '../core/dom.js';
 import {card,emptyState} from '../core/ui.js';
-import {STATUS_LABELS,listFilms,executeFilmAction,matchingFilms,normalizeTitle,releaseYear,filmFacets} from '../domain/films.js';
+import {STATUS_LABELS,listFilms,executeFilmAction,matchingFilms,normalizeTitle,releaseYear,filmFacets,listMedia,mediaFacets} from '../domain/films.js';
 import {executeCommand} from '../domain/mutations.js';
 import {executeSeriesAction,matchingSeries,seriesEpisodes,seriesProgress,localDay} from '../domain/series.js';
 const button=(text,fn,cls='btn')=>h('button',{type:'button',class:cls,onClick:fn},text);
@@ -112,9 +112,9 @@ export function renderLibrary(root,ctx){
   }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]));
  }
  filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',renderRows);filters.addEventListener('change',renderRows);
- const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
  const series=renderSeriesLibrary(data,ctx,open,state.seriesFilter??{});
- root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),series,card('Collecties',manager),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
+ const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();series.selectCollection(id);list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
+ root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),series.node,card('Collecties',manager),detail);renderRows();list.scrollTop=oldScroll;if(selected)open(selected);
 }
 function renderFilmDetail(t,ctx,close){
  const d=ctx.data,conflicts=d.historyConflicts.filter(c=>c.aggregateId===t.id&&c.state==='open'),removed=t.removedAt!==null;
@@ -187,10 +187,25 @@ function renderSeriesLibrary(data,ctx,open,previous){
   return executeSeriesAction(ctx,{type:'addSeries',title:v.title,allowDuplicate:duplicate});
  },ctx);
  const list=h('div',{id:'series-list',class:'film-list'});
- const filters=h('form',{id:'series-filters',class:'film-filters'},field('Series zoeken',h('input',{name:'query',type:'search',value:previous.query??'',autocomplete:'off'})),h('label',{class:'check'},h('input',{name:'removed',type:'checkbox',checked:!!previous.removed}),'Verwijderde series'));
+ const seriesData=data.mediaTitles.filter(t=>t.type==='series');
+ const genres=[...new Map(seriesData.flatMap(t=>t.genres??[]).map(g=>[normalizeTitle(g),g])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'nl'));
+ const years=[...new Set(seriesData.map(releaseYear).filter(y=>y!==null))].sort((a,b)=>b-a);
+ const filters=h('form',{id:'series-filters',class:'film-filters'},
+  field('Series zoeken',h('input',{name:'query',type:'search',value:previous.query??'',autocomplete:'off'})),
+  field('Status serie',select('status',[['all','Alle statussen'],...options,['conflict','Conflict']],previous.status??'all')),
+  field('Sorteren',select('sort',[['title','Titel A–Z'],['priority','Prioriteit'],['newest','Nieuwste'],['rating','Beoordeling'],['year','Releasejaar']],previous.sort??'title')),
+  field('Prioriteit',select('priority',[['all','Alle prioriteiten'],...priorityOptions],previous.priority??'all')),
+  field('Beoordeling',select('rating',[['all','Alle beoordelingen'],['rated','Beoordeeld'],['unrated','Niet beoordeeld'],...ratingOptions.slice(1).map(([v,l])=>['score:'+v,l])],previous.rating??'all')),
+  field('Genre',select('genre',[['all','Alle genres'],['unknown','Genre onbekend'],...genres.map(([k,g])=>['genre:'+k,g])],previous.genre??'all')),
+  field('Releasejaar',select('year',[['all','Alle jaren'],['unknown','Jaar onbekend'],...years.map(y=>[String(y),String(y)])],previous.year??'all')),
+  field('Collectie',select('collection',[['all','Alle collecties'],...collectionOptions(data)],previous.collection??'all')),
+  h('label',{class:'check'},h('input',{name:'favorite',type:'checkbox',checked:!!previous.favorite}),'Alleen favoriete series'),
+  h('label',{class:'check'},h('input',{name:'removed',type:'checkbox',checked:!!previous.removed}),'Verwijderde series'),
+  button('Seriefilters wissen',()=>{filters.reset();for(const k of ['status','priority','rating','genre','year','collection'])filters.elements[k].value='all';filters.elements.query.value='';filters.elements.sort.value='title';filters.elements.favorite.checked=false;filters.elements.removed.checked=false;render();},'btn btn-ghost'));
+ const facetLabels=new Map(['status','priority','rating','genre','year','collection'].map(name=>[name,[...filters.elements[name].options].map(o=>[o.value,o.textContent])]));
  const render=()=>{
-  const v=formValues(filters),d=ctx.data,needle=normalizeTitle(v.query);
-  const rows=d.mediaTitles.filter(t=>t.type==='series'&&(v.removed?t.removedAt!==null:t.removedAt===null)&&[t.title,t.originalTitle,...(t.alternativeTitles??[])].filter(Boolean).some(x=>normalizeTitle(x).includes(needle))).sort((a,b)=>a.title.localeCompare(b.title,'nl')||a.id.localeCompare(b.id));
+  const v=formValues(filters),d=ctx.data,criteria={...v,favorite:!!v.favorite,removed:!!v.removed},rows=listMedia(d,criteria,'series'),facets=mediaFacets(d,criteria,'series');
+  for(const [name,labels] of facetLabels)for(const [i,[value,label]] of labels.entries())filters.elements[name].options[i].textContent=label+' ('+(facets[name].get(value)??0)+')';
   list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' series'),...(rows.length?rows.map(t=>{
    const p=seriesProgress(d,t.id);
    return h('button',{type:'button',class:'film-row',dataset:{seriesId:t.id},onClick:()=>open(t.id)},
@@ -198,7 +213,7 @@ function renderSeriesLibrary(data,ctx,open,previous){
   }):[h('p',{class:'hint'},'Geen series gevonden.')]));
  };
  filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',render);filters.addEventListener('change',render);render();
- return card('Series',add,filters,list);
+ return {node:card('Series',add,filters,list),selectCollection:id=>{filters.elements.collection.value=id;render();}};
 }
 function renderSeriesDetail(t,ctx,close){
  const d=ctx.data,p=seriesProgress(d,t.id),seasons=d.seasons.filter(s=>s.titleId===t.id).sort((a,b)=>a.number-b.number),episodes=seriesEpisodes(d,t.id),day=localDay();
@@ -209,6 +224,7 @@ function renderSeriesDetail(t,ctx,close){
  const epLabel=e=>e?(e.special?'Special ':'S'+e.seasonNumber+' · ')+(e.special?'':'A')+e.number+(e.label?' · '+e.label:''):'Onbekende aflevering';
  const parts=[button('Detail sluiten',close,'btn btn-ghost'),h('h2',{},t.title),h('p',{class:'hint'},'Kijkronde '+(p.cycleNumber??'nog niet gestart')),
   h('p',{id:'series-progress',role:'status'},p.conflict?'Voortgang onzeker – historisch conflict':p.watchedKnown+' van '+p.knownAired+' bekende verschenen reguliere afleveringen bekeken'),
+  p.percent!==null?h('label',{class:'field'},h('span',{},'Bevestigde voortgang: '+Math.round(p.percent*10)/10+'%'),h('progress',{value:p.percent,max:100,'aria-label':'Bevestigde voortgang'})):null,
   h('p',{class:'hint'},(p.catalogComplete?'Catalogus bevestigd op '+p.confirmedDay:'Catalogusvolledigheid onbekend')+' · '+p.unknownRelease+' onbekende verschijningsdatum · '+p.future+' toekomstig · '+p.specials+' specials'),
   h('p',{id:'series-next'},p.conflict?'Volgende aflevering onzeker':next?'Volgende bekende aflevering: '+epLabel(next):p.catalogComplete?(p.upToDate?'Alle verschenen reguliere afleveringen bekeken.':'Geen bekende verschenen reguliere aflevering.'):'Geen bekende verschenen reguliere aflevering meer open. Volledigheid onbekend.')];
  if(conflicts.length){
@@ -229,11 +245,20 @@ function renderSeriesDetail(t,ctx,close){
    if(duplicate&&!ctx.confirm('Een andere serie heeft deze titel. Toch wijzigen?'))return false;
    return executeSeriesAction(ctx,{type:'editSeries',titleId:t.id,title:v.title,notes:v.notes,favorite:!!v.favorite,allowDuplicate:duplicate});
   },ctx),
+  h('details',{},h('summary',{},'Seriegegevens wijzigen'),form('series-metadata',metadataFields(t),'Seriegegevens opslaan',v=>{
+   const metadata=readMetadata(v);if(metadata.releaseDay&&metadata.releaseYear&&Number(metadata.releaseDay.slice(0,4))!==metadata.releaseYear)throw Error('Releasejaar en releasedatum komen niet overeen.');
+   const previous=[t.title,t.originalTitle,...(t.alternativeTitles??[])].filter(Boolean).map(normalizeTitle),duplicate=[metadata.originalTitle,...metadata.alternativeTitles].filter(Boolean).some(name=>!previous.includes(normalizeTitle(name))&&matchingSeries(ctx.data,name,t.id).length>0);
+   if(duplicate&&!ctx.confirm('Een andere serie gebruikt deze titel. Toch opslaan?'))return false;
+   return executeSeriesAction(ctx,{type:'editSeriesMetadata',titleId:t.id,metadata,allowDuplicate:duplicate});
+  },ctx)),
   form('series-status',[field('Seriestatus',select('status',options,t.status))],'Seriestatus opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesStatus',titleId:t.id,status:v.status}),ctx),
   form('series-priority',[field('Prioriteit',select('priority',priorityOptions,t.priority))],'Prioriteit opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesPriority',titleId:t.id,priority:Number(v.priority)}),ctx),
   form('series-rating',[field('Beoordeling serie',select('score',ratingOptions,d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null)?.score??''))],'Seriebeoordeling opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesRating',titleId:t.id,score:v.score===''?null:Number(v.score)}),ctx),
+  form('series-collection-existing',[field('Bestaande collectie',select('collectionId',[['','Kies een collectie'],...collectionOptions(d)],''))],'Serie aan collectie toevoegen',v=>{if(!v.collectionId)throw Error('Kies een collectie.');return executeSeriesAction(ctx,{type:'addSeriesToCollection',titleId:t.id,collectionId:v.collectionId});},ctx),
+  form('series-collection-new',[field('Nieuwe collectie',h('input',{name:'name',required:true,maxlength:500}))],'Collectie maken en serie toevoegen',v=>executeSeriesAction(ctx,{type:'addSeriesToCollection',titleId:t.id,name:v.name}),ctx),
   form('series-lifecycle',[field('Serielevenscyclus',select('state',[['unknown','Onbekend'],['ongoing','Doorlopend'],['ended','Beëindigd']],p.lifecycle))],'Levenscyclus opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesLifecycle',titleId:t.id,state:v.state}),ctx),
   p.conflict&&!conflicts.length?h('p',{role:'alert'},'Tegenstrijdige catalogus- of levenscyclusverklaringen. Bevestig de actuele gegevens opnieuw.'):null,
+  p.legacyCatalog?button('Bestaande catalogus observeren',()=>{if(ctx.confirm('Leg de huidige oudere catalogus nu vast, zonder een historische oorsprong te verzinnen?'))return seriesAction(ctx,{type:'observeLegacyCatalog',titleId:t.id,confirm:true});}):null,
   button('Catalogus bevestigen',()=>{if(ctx.confirm('Bevestig dat alle tot vandaag verschenen reguliere afleveringen bekend zijn.'))return seriesAction(ctx,{type:'confirmSeriesCatalog',titleId:t.id,timeZone:zone(),confirm:true});}),
   h('p',{id:'series-completion-state',class:'hint'},p.conflict?'Afronding onzeker':active?(p.upToDate?(p.lifecycle==='ongoing'?'Bijgewerkt – ronde blijft actief':p.lifecycle==='ended'&&!p.future?'Gereed om bewust te voltooien':'Alle verschenen afleveringen bekeken'):'Kijkronde actief'):cycle?'Kijkronde '+cycle.number+' afgesloten'+(p.upToDate?'':' – actuele volledigheid of voortgang onzeker'):'Nog geen kijkronde'),
   active&&p.upToDate&&p.lifecycle==='ended'&&!p.future?button('Kijkronde voltooien',()=>{if(ctx.confirm('Deze kijkronde bewust voltooien?'))return seriesAction(ctx,{type:'completeSeriesCycle',titleId:t.id,cycleId:active.id,timeZone:zone(),confirm:true});}):null,
@@ -241,14 +266,21 @@ function renderSeriesDetail(t,ctx,close){
   !active?button(cycle?'Nieuwe kijkronde starten':'Kijkronde starten',()=>{if(!cycle||ctx.confirm('Bewust opnieuw kijken in een nieuwe ronde?'))return seriesAction(ctx,{type:'startSeriesCycle',titleId:t.id});}):null,
   form('series-season-add',[field('Seizoensnummer',h('input',{name:'number',type:'number',min:0,max:100000,step:1,required:true})),textField('Seizoensnaam (optioneel)','label',''),h('label',{class:'check'},h('input',{type:'checkbox',name:'special'}),'Specials')],'Seizoen toevoegen',v=>executeSeriesAction(ctx,{type:'addSeriesSeason',titleId:t.id,number:Number(v.number),label:v.label,special:!!v.special}),ctx));
  }
+ const memberships=d.collectionMembers.filter(m=>m.titleId===t.id&&m.active!==false);
+ parts.push(h('h3',{},'Collecties'),memberships.length?memberships.map(m=>{const c=d.collections.find(c=>c.id===m.collectionId);return h('div',{class:'film-membership'},h('span',{},c.name+(c.archived===true?' (gearchiveerd)':'')),editable&&c.archived!==true?button('Serie uit collectie verwijderen',()=>{if(ctx.confirm('Serie uit collectie halen? Historie blijft behouden.'))return seriesAction(ctx,{type:'removeSeriesFromCollection',titleId:t.id,collectionId:c.id});}):null);}):h('p',{class:'hint'},'Geen collecties.'));
  for(const s of seasons){
   const eps=episodes.filter(e=>e.seasonId===s.id);
-  parts.push(h('section',{class:'stack series-season',dataset:{seasonId:s.id}},h('h3',{},(s.special?'Specials · ':'Seizoen ')+s.number+(s.label?' · '+s.label:'')),
-   eps.length?eps.map(e=>h('p',{class:'hint'},epLabel(e)+' · '+(e.releaseDay??'Verschijningsdatum onbekend')+' · '+(e.runtimeMinutes===null?'Duur onbekend':e.runtimeMinutes+' min')+(seen.has(e.id)?' · Bekeken in deze ronde':''))):h('p',{class:'hint'},'Nog geen afleveringen.'),
-   editable?form('series-episode-add-'+s.id,[field('Afleveringsnummer',h('input',{name:'number',type:'number',min:1,max:100000,step:1,required:true})),textField('Afleveringstitel (optioneel)','label',''),field('Verschijningsdatum (optioneel)',h('input',{name:'releaseDay',type:'date'})),field('Speelduur (minuten, optioneel)',h('input',{name:'runtimeMinutes',type:'number',min:1,max:100000,step:1}))],'Aflevering toevoegen',v=>executeSeriesAction(ctx,{type:'addSeriesEpisode',titleId:t.id,seasonId:s.id,number:Number(v.number),label:v.label,releaseDay:v.releaseDay||null,runtimeMinutes:v.runtimeMinutes===''?null:Number(v.runtimeMinutes)}),ctx):null));
+  parts.push(h('section',{class:'stack series-season',dataset:{seasonId:s.id}},h('h3',{},(s.special?'Specials · ':'Seizoen ')+s.number+(s.label?' · '+s.label:'')+(s.archived===true?' (gearchiveerd)':'')),
+   editable&&s.catalogVersion===1?h('details',{},h('summary',{},'Seizoen corrigeren'),form('series-season-edit-'+s.id,[field('Seizoensnummer',h('input',{name:'number',type:'number',min:0,max:100000,step:1,required:true,value:s.number})),textField('Seizoensnaam','label',s.label),h('label',{class:'check'},h('input',{type:'checkbox',name:'special',checked:s.special}),'Specials')],'Seizoen opslaan',v=>executeSeriesAction(ctx,{type:'correctSeriesSeason',titleId:t.id,seasonId:s.id,number:Number(v.number),label:v.label,special:!!v.special}),ctx),
+    button(s.archived===true?'Seizoen herstellen':'Seizoen archiveren',()=>{if(ctx.confirm('Seizoenstatus wijzigen? Kijkmomenten blijven behouden.'))return seriesAction(ctx,{type:'correctSeriesSeason',titleId:t.id,seasonId:s.id,archived:s.archived!==true});})):null,
+   eps.length?eps.map(e=>h('section',{class:'stack series-episode',dataset:{episodeId:e.id}},
+    h('p',{class:'hint'},epLabel(e)+' · '+(e.releaseDay??'Verschijningsdatum onbekend')+' · '+(e.runtimeMinutes===null?'Duur onbekend':e.runtimeMinutes+' min')+(seen.has(e.id)?' · Bekeken in deze ronde':'')+(e.archived===true||e.seasonArchived?' · Gearchiveerd':'')),
+    editable&&e.catalogVersion===1&&!e.seasonArchived?h('details',{},h('summary',{},'Aflevering corrigeren'),form('series-episode-edit-'+e.id,[field('Afleveringsnummer',h('input',{name:'number',type:'number',min:1,max:100000,step:1,required:true,value:e.number})),textField('Afleveringstitel','label',e.label),field('Verschijningsdatum',h('input',{name:'releaseDay',type:'date',value:e.releaseDay??''})),field('Speelduur (minuten)',h('input',{name:'runtimeMinutes',type:'number',min:1,max:100000,step:1,value:e.runtimeMinutes??''}))],'Aflevering opslaan',v=>executeSeriesAction(ctx,{type:'correctSeriesEpisode',titleId:t.id,episodeId:e.id,number:Number(v.number),label:v.label,releaseDay:v.releaseDay||null,runtimeMinutes:v.runtimeMinutes===''?null:Number(v.runtimeMinutes)}),ctx),
+     button(e.archived===true?'Aflevering herstellen':'Aflevering archiveren',()=>{if(ctx.confirm('Afleveringstatus wijzigen? Kijkmomenten blijven behouden.'))return seriesAction(ctx,{type:'correctSeriesEpisode',titleId:t.id,episodeId:e.id,archived:e.archived!==true});})):null)):h('p',{class:'hint'},'Nog geen afleveringen.'),
+   editable&&s.archived!==true?form('series-episode-add-'+s.id,[field('Afleveringsnummer',h('input',{name:'number',type:'number',min:1,max:100000,step:1,required:true})),textField('Afleveringstitel (optioneel)','label',''),field('Verschijningsdatum (optioneel)',h('input',{name:'releaseDay',type:'date'})),field('Speelduur (minuten, optioneel)',h('input',{name:'runtimeMinutes',type:'number',min:1,max:100000,step:1}))],'Aflevering toevoegen',v=>executeSeriesAction(ctx,{type:'addSeriesEpisode',titleId:t.id,seasonId:s.id,number:Number(v.number),label:v.label,releaseDay:v.releaseDay||null,runtimeMinutes:v.runtimeMinutes===''?null:Number(v.runtimeMinutes)}),ctx):null));
  }
  if(editable&&(active||cycles.length===0)){
-  const available=episodes.filter(e=>e.releaseDay===null||e.releaseDay<=day),unseen=available.filter(e=>!seen.has(e.id));
+  const available=episodes.filter(e=>e.archived!==true&&!e.seasonArchived&&(e.releaseDay===null||e.releaseDay<=day)),unseen=available.filter(e=>!seen.has(e.id));
   const common=[field('Kijkdatum (optioneel)',h('input',{name:'day',type:'date',max:day})),h('label',{class:'check'},h('input',{type:'checkbox',name:'useRuntime'}),'Bekende speelduur als schatting gebruiken')];
   if(unseen.length)parts.push(form('series-bulk-watch',[
    h('p',{class:'hint'},'Selecteer een of meer afleveringen. Lege kijkdatum blijft onbekend.'),
@@ -261,6 +293,14 @@ function renderSeriesDetail(t,ctx,close){
    return executeSeriesAction(ctx,{type:'logEpisodes',titleId:t.id,cycleId:active?.id??null,episodeIds:[v.episodeId],repeat,day:v.day||null,timeZone:zone(),durationMinutes:v.minutes===''?null:Number(v.minutes),durationSource:v.source,useRuntime:!!v.useRuntime});
   },ctx));
  }
+ parts.push(h('h3',{},'Kijkrondes'),cycles.length?cycles.map(c=>{
+  const cp=seriesProgress(d,t.id,{cycleId:c.id,day}),score=d.ratings.find(r=>r.titleId===t.id&&r.cycleId===c.id)?.score??null;
+  const transitions=d.events.filter(e=>e.watchCycleId===c.id&&['seriesCycleCompleted','watchCycleReopened','watchCycleCompleted'].includes(e.kind)).sort((a,b)=>a.createdAt-b.createdAt||a.id.localeCompare(b.id));
+  return h('section',{class:'stack film-watch-row',dataset:{seriesCycleId:c.id}},h('p',{},'Ronde '+c.number+' · '+(c.status==='active'?'Actief':'Afgesloten')),
+   h('p',{class:'hint'},(cp.conflict?'Voortgang onzeker':cp.watchedKnown+' van '+cp.knownAired+' bekende verschenen reguliere afleveringen')+' · '+(score===null?'Niet beoordeeld':'Beoordeling '+score)),
+   transitions.map(e=>h('p',{class:'hint'},(e.kind==='watchCycleReopened'?'Heropend':e.kind==='seriesCycleCompleted'?'Voltooid op bevestigde catalogus ('+e.payload.episodeIds.length+' afleveringen)':'Eerdere afsluiting zonder D16-bewijs')+' · '+e.recordedAt)),
+   editable?form('series-cycle-rating-'+c.id,[field('Beoordeling ronde',select('score',ratingOptions,score??''))],'Rondebeoordeling opslaan',v=>executeSeriesAction(ctx,{type:'setSeriesRating',titleId:t.id,cycleId:c.id,score:v.score===''?null:Number(v.score)}),ctx):null);
+ }):h('p',{class:'hint'},'Nog geen kijkrondes.'));
  parts.push(h('h3',{},'Kijkmomenten'),watches.length?watches.map(w=>{
   const e=episodes.find(e=>e.id===w.episodeId),c=cycles.find(c=>c.id===w.cycleId);
   return h('section',{class:'stack film-watch-row',dataset:{seriesWatchId:w.id}},h('p',{},'Ronde '+c.number+' · '+epLabel(e)+' · '+watchLabel(w)),editable&&!w.voided?h('details',{},h('summary',{},'Kijkmoment corrigeren'),form('series-correct-'+w.id,viewingFields(w),'Correctie opslaan',v=>executeSeriesAction(ctx,{type:'correctEpisodeWatch',recordId:w.id,instant:v.instant,day:v.day||null,timeZone:v.day===w.effectiveAt&&w.datePrecision==='day'?w.timeZone:zone(),durationMinutes:v.minutes===''?null:Number(v.minutes),durationSource:v.source}),ctx)):null,

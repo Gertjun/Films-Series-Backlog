@@ -35,3 +35,5 @@ Fase 3 formeel geaccepteerd op 5507c6c1e3c247de54d4ed007a7fac116912651d, CI 4731
 0.17.0 eerste kandidaat: CI #22 145/145 Node, browser rood op bestaande Bibliotheek-kop, upgrade overgeslagen. Kop hersteld, nieuwe CI open; geen extra volledig technisch gereed verklaarde WP.
 
 Fase 4: 0.17.0 exact 31b2d15fab32124267bd9629b5f7f8a630657b66 groen, CI 47320171986, 145/145 Node en beide Chromiumstappen. WP4.2 technisch gereed: 21/48, 46,4% technisch; 20/48, 44% formeel. D16 geaccepteerd; 0.18.0 kandidaat voor catalogusvolledigheid en kijkrondeovergangen, CI open.
+
+0.18.0 exact 5d5bce78666f69e1f9c9179a7db83ad1e908a244 groen, CI 47322493887, 149/149 Node en beide Chromiumstappen. D16 volledigheid en kijkrondeovergangen technisch bewezen binnen scope. 0.19.0 kandidaat voor cataloguscorrecties, expliciete legacy-observatie, details, collecties en regressie. Geen formele fase-4-acceptatie; onafhankelijke CI open.

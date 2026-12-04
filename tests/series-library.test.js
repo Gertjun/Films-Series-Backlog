@@ -153,3 +153,49 @@ test('D16 concurrent catalog additions invalidate observation and concurrent cyc
  const conflict=merge(ongoing.data,unknown.data);assert.ok(validateVaultPayload(conflict));assert.equal(seriesProgress(conflict,titleId,{day}).conflict,true);
  const resolved=act(conflict,{type:'setSeriesLifecycle',titleId,state:'ended'});assert.equal(seriesProgress(resolved.data,titleId,{day}).conflict,false);
 });
+
+test('D16 catalog correction preserves origin and viewing duration, archive and restore preserve UUID',()=>{
+ const {d,titleId,seasonId,episodeId,cycleId}=completeFixture();
+ const done=act(d,{type:'completeSeriesCycle',titleId,cycleId,timeZone:'UTC',confirm:true});
+ const correction=act(done.data,{type:'correctSeriesEpisode',titleId,episodeId,number:2,releaseDay:'2026-10-01',runtimeMinutes:75,label:'Private corrected label'});
+ assert.ok(validateVaultPayload(correction.data));assert.equal(correction.entityId,episodeId);assert.deepEqual(correction.data.watchRecords,done.data.watchRecords);
+ assert.deepEqual(correction.data.events.slice(0,done.data.events.length),done.data.events);assert.equal(JSON.stringify(correction.data.events).includes('Private corrected label'),false);
+ assert.equal(seriesProgress(correction.data,titleId,{day}).catalogComplete,false);
+ const archive=act(correction.data,{type:'correctSeriesEpisode',titleId,episodeId,archived:true});
+ assert.equal(seriesProgress(archive.data,titleId,{day}).knownAired,0);assert.equal(archive.data.watchRecords.length,1);
+ const restored=act(archive.data,{type:'correctSeriesEpisode',titleId,episodeId,archived:false});assert.equal(seriesProgress(restored.data,titleId,{day}).watchedKnown,1);
+ const seasonArchive=act(restored.data,{type:'correctSeriesSeason',titleId,seasonId,archived:true});
+ assert.equal(seriesProgress(seasonArchive.data,titleId,{day}).knownAired,0);assert.equal(seasonArchive.data.watchRecords.length,1);
+ assert.throws(()=>act(seasonArchive.data,{type:'addSeriesEpisode',titleId,seasonId,number:3}));
+ const recovered=reconcilePayload(restored.data,done.data,{operation:'restore'});assert.equal(recovered.episodes[0].runtimeMinutes,75);assert.equal(recovered.episodes[0].id,episodeId);assert.ok(validateVaultPayload(recovered));
+ const forged=structuredClone(restored.data);forged.episodes[0].runtimeMinutes=99;assert.equal(validateVaultPayload(forged),false);
+});
+test('D16 concurrent catalog edits to one UUID fail closed; edits of different records combine',()=>{
+ const {d,titleId,seasonId,episodeId}=completeFixture();
+ const x=act(d,{type:'correctSeriesEpisode',titleId,episodeId,runtimeMinutes:75}),y=act(d,{type:'correctSeriesEpisode',titleId,episodeId,runtimeMinutes:80});
+ assert.throws(()=>merge(x.data,y.data),/concurrentCatalog/);
+ const z=act(d,{type:'correctSeriesSeason',titleId,seasonId,label:'New season'});
+ const joined=merge(x.data,z.data);assert.ok(validateVaultPayload(joined));assert.equal(joined.episodes[0].runtimeMinutes,75);assert.equal(joined.seasons[0].label,'New season');assert.deepEqual(joined,merge(z.data,x.data));
+});
+test('legacy catalog explicit observation is not fictional origin and survives old restore',()=>{
+ const {d,titleId,episodeId,seasonId}=completeFixture();
+ // Construct an actual legacy observation shape by stripping catalog-origin events
+ // from a pre-confirmation synthetic fixture; no historical claims are added.
+ const legacy=structuredClone(d);
+ const remove=new Set(legacy.events.filter(e=>['seasonAdded','episodeAdded','seriesCatalogConfirmed','seriesLifecycleChanged'].includes(e.kind)).map(e=>e.id)),by=new Map(legacy.events.map(e=>[e.id,e]));
+ const parents=id=>remove.has(id)?by.get(id).parentEventIds.flatMap(parents):[id];
+ legacy.events=legacy.events.filter(e=>!remove.has(e.id));for(const e of legacy.events)e.parentEventIds=[...new Set(e.parentEventIds.flatMap(parents))].sort();
+ for(const x of [...legacy.seasons,...legacy.episodes])delete x.catalogVersion;
+ assert.ok(validateVaultPayload(legacy));assert.throws(()=>act(legacy,{type:'confirmSeriesCatalog',titleId,timeZone:'UTC',confirm:true}));
+ const observed=act(legacy,{type:'observeLegacyCatalog',titleId,confirm:true},1);assert.ok(validateVaultPayload(observed.data));
+ assert.deepEqual(observed.data.events.slice(0,legacy.events.length),legacy.events);assert.equal(observed.data.events.at(-1).kind,'episodeObserved');
+ assert.equal(observed.data.events.filter(e=>e.kind==='episodeAdded').length,0);
+ const recovered=reconcilePayload(observed.data,legacy,{operation:'restore'});assert.ok(validateVaultPayload(recovered));assert.equal(recovered.episodes[0].id,episodeId);assert.equal(recovered.seasons[0].id,seasonId);
+ const confirmed=act(recovered,{type:'confirmSeriesCatalog',titleId,timeZone:'UTC',confirm:true},2);assert.equal(seriesProgress(confirmed.data,titleId,{day}).percent,100);
+});
+test('series metadata and collections use common causal title and membership contracts',()=>{
+ const {d,titleId}=completeFixture(),a=act(d,{type:'editSeriesMetadata',titleId,metadata:{originalTitle:'Original fixture',genres:['Drama'],releaseYear:2020}});
+ const b=act(a.data,{type:'addSeriesToCollection',titleId,name:'Mixed fixture'}),collectionId=b.data.collections[0].id;
+ assert.ok(validateVaultPayload(b.data));assert.equal(b.data.mediaTitles[0].releaseYear,2020);assert.equal(b.data.collectionMembers[0].titleId,titleId);
+ const c=act(b.data,{type:'removeSeriesFromCollection',titleId,collectionId});assert.equal(c.data.collectionMembers[0].active,false);assert.equal(c.data.watchRecords.length,1);
+});

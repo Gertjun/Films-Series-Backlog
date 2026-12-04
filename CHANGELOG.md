@@ -1,4 +1,7 @@
 # Changelog
+## 0.19.0 – ontwikkelkandidaat (niet gepubliceerd)
+- D16 cataloguscorrecties en logisch archiveren/herstellen met behoud van UUID, historische bewijsgebeurtenissen en kijkduur; expliciete legacy-observatie. Seriegegevens, collecties, rondebeoordeling, filters en historische afrondingen in detail.
+
 ## 0.18.0 – ontwikkelkandidaat (niet gepubliceerd)
 - D16: expliciete causale catalogusbevestiging, levenscyclus, unieke voortgang, bewust voltooien en heropenen met behoud van afsluitbewijs en bestaande UUID. Cataloguscorrecties en resterende seriedetails volgen.
 

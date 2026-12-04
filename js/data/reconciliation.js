@@ -1,6 +1,6 @@
 import {COLLECTIONS,TITLE_DETAIL_FIELDS,emptyDomain} from './schema.js';
 import {validatePayload} from './validation.js';
-import {cycleKinds,cycleProjection} from '../history/series-evidence.js';
+import {cycleKinds,cycleProjection,catalogEventKinds,catalogRecordFacts,catalogRecordProjection} from '../history/series-evidence.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 import {canonical,equal,compareId,causalIndex,conflictIdentity} from '../history/causality.js';
 export class ReconciliationConflict extends Error {
@@ -107,7 +107,25 @@ function mergeCollection(a,b,ctx){
  }
  return out;
 }
+function mergeCatalogRecord(key,a,b,ctx){
+ const kinds=catalogEventKinds(key),parent=key==='seasons'?'titleId':'seasonId';
+ if(a.createdAt!==b.createdAt||a[parent]!==b[parent])fail('catalogIdentity');
+ const sourceEvents=source=>source.events.filter(e=>e.entityId===a.id&&kinds.includes(e.kind));
+ for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]])if(!catalogRecordProjection(key,record,sourceEvents(source),ci))fail('catalogProjection');
+ const ae=sourceEvents(ctx.a),be=sourceEvents(ctx.b),all=sourceEvents(ctx.out);
+ if(!all.length){if(equal(a,b))return a;fail('legacyCatalogConflict');}
+ const origins=all.filter(e=>kinds.slice(0,2).includes(e.kind)),hs=ctx.cu.maxima(all);
+ if(origins.length!==1||hs.length!==1)fail('concurrentCatalog');
+ for(const [r,es] of [[a,ae],[b,be]])if(!es.length){
+  if(origins[0].kind!==kinds[1]||!equal(catalogRecordFacts(key,r),origins[0].payload))fail('legacyCatalogConflict');
+ }
+ const sameRecord=(x,y)=>equal({...x,updatedAt:0},{...y,updatedAt:0});
+ const l=ae.some(e=>e.id===hs[0].id),r=be.some(e=>e.id===hs[0].id);
+ if(l&&r&&!sameRecord(a,b)||!l&&!r)fail('catalogConflict');
+ return {...(l?a:b),updatedAt:Math.max(a.updatedAt,b.updatedAt)};
+}
 function mergeRecord(key,a,b,ctx){
+ if(key==='seasons'||key==='episodes')return mergeCatalogRecord(key,a,b,ctx);
  if(key==='collections')return mergeCollection(a,b,ctx);
  if(equal(a,b))return a;
  if(a.createdAt!==b.createdAt)fail('recordIdentity');

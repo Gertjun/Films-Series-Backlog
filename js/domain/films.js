@@ -6,17 +6,19 @@ export const normalizeTitle=s=>String(s??'').normalize('NFKC').trim().replace(/\
 const names=t=>[t.title,t.originalTitle,...(t.alternativeTitles??[])].filter(Boolean).map(normalizeTitle);
 export const releaseYear=t=>t.releaseYear??(t.releaseDay?Number(t.releaseDay.slice(0,4)):null);
 export function matchingFilms(data,title,except=null){const needle=normalizeTitle(title);return needle?(data.mediaTitles??[]).filter(t=>t.type==='movie'&&t.id!==except&&names(t).includes(needle)):[];}
-export function listFilms(data,{query='',status='all',favorite=false,removed=false,sort='title',priority='all',rating='all',collection='all',genre='all',year='all'}={}){
+export function listFilms(data,filter={}){return listMedia(data,filter,'movie');}
+export function listMedia(data,{query='',status='all',favorite=false,removed=false,sort='title',priority='all',rating='all',collection='all',genre='all',year='all'}={},type='all'){
  const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
  const activeCollections=new Set(data.collections.filter(c=>c.archived!==true).map(c=>c.id));
  const members=new Set(data.collectionMembers.filter(m=>activeCollections.has(m.collectionId)&&m.collectionId===collection&&m.active!==false).map(m=>m.titleId));
- const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||names(t).some(n=>n.includes(needle)))&&(genre==='all'||(genre==='unknown'?!(t.genres?.length):t.genres?.some(g=>'genre:'+normalizeTitle(g)===genre)))&&(year==='all'||(year==='unknown'?releaseYear(t)===null:releaseYear(t)===Number(year)))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'?ratings.get(t.id)==null:rating.startsWith('score:')&&ratings.get(t.id)===Number(rating.slice(6))))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
+ const rows=data.mediaTitles.filter(t=>(type==='all'||t.type===type)&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||names(t).some(n=>n.includes(needle)))&&(genre==='all'||(genre==='unknown'?!(t.genres?.length):t.genres?.some(g=>'genre:'+normalizeTitle(g)===genre)))&&(year==='all'||(year==='unknown'?releaseYear(t)===null:releaseYear(t)===Number(year)))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'?ratings.get(t.id)==null:rating.startsWith('score:')&&ratings.get(t.id)===Number(rating.slice(6))))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
  const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl',{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);
  return rows.sort((a,b)=>sort==='priority'?b.priority-a.priority||titleOrder(a,b):sort==='newest'?b.createdAt-a.createdAt||titleOrder(a,b):sort==='rating'?(ratings.get(b.id)??-1)-(ratings.get(a.id)??-1)||titleOrder(a,b):sort==='year'?(releaseYear(b)??-1)-(releaseYear(a)??-1)||titleOrder(a,b):sort==='runtime'?(a.runtimeMinutes??Infinity)-(b.runtimeMinutes??Infinity)||titleOrder(a,b):titleOrder(a,b));
 }
 // Count each facet with every other filter applied; its own selection is ignored.
-export function filmFacets(data,filter={}){
+export function filmFacets(data,filter={}){return mediaFacets(data,filter,'movie');}
+export function mediaFacets(data,filter={},type='all'){
  const result={};
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
  const conflicts=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
@@ -35,7 +37,7 @@ export function filmFacets(data,filter={}){
   collection:t=>memberships.get(t.id)??[]
  };
  for(const [facet,getKeys] of Object.entries(keys)){
-  const rows=listFilms(data,{...filter,[facet]:'all'}),counts=new Map([['all',rows.length]]);
+  const rows=listMedia(data,{...filter,[facet]:'all'},type),counts=new Map([['all',rows.length]]);
   for(const t of rows)for(const key of getKeys(t))counts.set(key,(counts.get(key)??0)+1);
   result[facet]=counts;
  }
