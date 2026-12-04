@@ -17,3 +17,6 @@ Shell leest een settings-snapshot bij unlock en bewaart deze in modulevariabele.
 
 ## Status
 D17 open. Geen echte secrets, networkcalls, Core-wijzigingen, SyncData-toegang, merge of publicatie. Voorstel is geen bewijs van geïmplementeerde of geteste oplossing.
+
+## D17 uitvoering
+D17 geaccepteerd. Centrale uitbreiding D31 in [Core PR #80](https://github.com/Gertjun/PWA-Core/pull/80), eerste kandidaat 254b72dab9daff88b466f58c81d36fbfe21a57a6, [CI](https://github.com/Gertjun/PWA-Core/actions/runs/47325544428) 230/230 Node en Chromium groen. Browser bevestigt app-namespace na stale legacy snapshot en auto-lock, signal abort pagehide/lock. Beoogde 1.9.0 nog unreleased; D30/#79 parallel. Geen ontvangende app-pin gewijzigd; verdere integrale tests en autorisatie vereist.

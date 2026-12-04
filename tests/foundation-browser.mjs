@@ -57,7 +57,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.19.0'));
+  assert.ok(names.includes('shell:/films/:0.20.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);

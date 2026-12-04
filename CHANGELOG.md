@@ -1,4 +1,7 @@
 # Changelog
+## 0.20.0 – ontwikkelkandidaat (niet gepubliceerd)
+- D17 geaccepteerd; synthetische, niet-geactiveerde TMDB-adapter met strikt GET/Bearer-contract, normalisatie, type/ID/jaarmatching, seizoen/episode, veilige posterdescriptor, regionale JustWatch-informatie en begrensde sessiecache met quota, timeout en abort. Geen providerresponse, koppeling, token of wijziging in persoonlijke payload; geen live transport/CSP-wijziging. Core D31 afzonderlijke PR #80.
+
 ## Fase 5 – documentatie (geen runtimeversie)
 - Fase 4 formeel geaccepteerd op 78c1f58562ca5de0a5bf18bdf623f1a4c2aeac62. Licentie-, privacy- en Core-interface-audit; D17 open. Geen runtime- of Core-wijzigingen, geen externe API-calls.
 
