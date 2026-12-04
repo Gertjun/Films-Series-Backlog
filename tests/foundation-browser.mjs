@@ -57,7 +57,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.14.0'));
+  assert.ok(names.includes('shell:/films/:0.15.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   await context.setOffline(true);
@@ -127,7 +127,8 @@ try {
   await page.locator('#film-filters [name=collection]').selectOption(collectionId);
   await page.locator('#film-filters [name=genre]').selectOption('genre:drama');
   await page.locator('#film-filters [name=year]').selectOption('2020');
-  await page.locator('#film-filters [name=rating]').selectOption('rated');
+  await page.locator('#film-filters [name=rating]').selectOption('score:0');
+  assert.match(await page.locator('#film-filters [name=rating] option[value="score:0"]').textContent(),/0 \(1\)/);
   await page.locator('#film-filters [name=priority]').selectOption('4');
   await page.locator('#film-filters [name=favorite]').check();
   await page.locator('#film-filters [name=query]').fill('Alternate offline');

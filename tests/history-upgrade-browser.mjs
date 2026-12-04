@@ -57,12 +57,12 @@ try{
  await page.locator('#update-banner').waitFor();
  await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),page.locator('#update-btn').click()]);
  await page.waitForLoadState('load');
- await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.14.0');
+ await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.15.0');
  await locked();
  await unlock();
  const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;const added=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'});d=applyCommand(added.data,{type:'editTitle',titleId:added.entityId,runtimeMinutes:90}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
  const keys=await page.evaluate(()=>caches.keys());
- assert.ok(keys.includes('shell:/films/:0.14.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ assert.ok(keys.includes('shell:/films/:0.15.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
  await page.locator('#btn-lock').click();await locked();
  await ctx.setOffline(true);await page.reload();await locked();await unlock();
  assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);

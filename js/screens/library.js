@@ -1,10 +1,10 @@
 import {h,formValues} from '../core/dom.js';
 import {card,emptyState} from '../core/ui.js';
-import {STATUS_LABELS,listFilms,executeFilmAction,matchingFilms,normalizeTitle,releaseYear} from '../domain/films.js';
+import {STATUS_LABELS,listFilms,executeFilmAction,matchingFilms,normalizeTitle,releaseYear,filmFacets} from '../domain/films.js';
 import {executeCommand} from '../domain/mutations.js';
 const button=(text,fn,cls='btn')=>h('button',{type:'button',class:cls,onClick:fn},text);
 const field=(label,control)=>h('label',{class:'field'},h('span',{},label),control);
-function select(name,options,value){const el=h('select',{name},options.map(([v,l])=>h('option',{value:v},l)));el.value=String(value);return el;}
+function select(name,options,value){const el=h('select',{name},options.map(([v,l])=>h('option',{value:v},l)));el.value=String(value);if(el.selectedIndex<0)el.selectedIndex=0;return el;}
 function form(id,fields,label,submit,ctx){
  const status=h('p',{class:'form-error',role:'alert',hidden:true}),save=h('button',{type:'submit',class:'btn btn-primary'},label);
  const el=h('form',{id,class:'stack'},fields,status,save);
@@ -41,7 +41,7 @@ function readMetadata(v){
 const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
 const watchLabel=r=>(r.voided?'Ingetrokken · ':'')+(r.effectiveAt??'Datum onbekend')+' · '+(r.durationMinutes===null?'Duur onbekend':r.durationMinutes+' min'+(r.durationSource==='estimate'?' (geschat)':''));
 function viewingFields(r={}){
- return [field('Kijkdatum (optioneel)',h('input',{name:'day',type:'date',value:r.datePrecision==='day'?r.effectiveAt:''})),
+ return [r.datePrecision==='instant'?field('Exact kijktijdstip (UTC, ISO 8601)',h('input',{name:'instant',value:r.effectiveAt,required:true,autocomplete:'off'})):field('Kijkdatum (optioneel)',h('input',{name:'day',type:'date',value:r.datePrecision==='day'?r.effectiveAt:''})),
  field('Kijktijd in minuten (optioneel)',h('input',{name:'minutes',type:'number',min:1,max:100000,step:1,value:r.durationMinutes??''})),
  field('Soort kijktijd',select('source',[['actual','Werkelijk'],['estimate','Geschat']],r.durationSource==='estimate'?'estimate':'actual'))];
 }
@@ -70,7 +70,7 @@ export function renderLibrary(root,ctx){
   field('Status',select('status',[['all','Alle statussen'],...options,['conflict','Conflict']],filter.status??'all')),
   field('Sorteren',select('sort',[['title','Titel A–Z'],['priority','Prioriteit'],['newest','Nieuwste'],['rating','Beoordeling'],['year','Releasejaar'],['runtime','Kortste speelduur']],filter.sort??'title')),
   field('Prioriteit',select('priority',[['all','Alle prioriteiten'],...priorityOptions],filter.priority??'all')),
-  field('Beoordeling',select('rating',[['all','Alle beoordelingen'],['rated','Beoordeeld'],['unrated','Niet beoordeeld']],filter.rating??'all')),
+  field('Beoordeling',select('rating',[['all','Alle beoordelingen'],['rated','Beoordeeld'],['unrated','Niet beoordeeld'],...ratingOptions.slice(1).map(([v,l])=>['score:'+v,l])],filter.rating??'all')),
   field('Genre',select('genre',[['all','Alle genres'],['unknown','Genre onbekend'],...genres.map(([k,g])=>['genre:'+k,g])],filter.genre??'all')),
   field('Releasejaar',select('year',[['all','Alle jaren'],['unknown','Jaar onbekend'],...years],filter.year??'all')),
   field('Collectie',select('collection',[['all','Alle collecties'],...collectionOptions(data)],filter.collection??'all')),
@@ -81,8 +81,11 @@ export function renderLibrary(root,ctx){
   const t=ctx.data.mediaTitles.find(x=>x.id===id);if(!t){detail.replaceChildren();return;}
   detail.replaceChildren(renderFilmDetail(t,ctx,()=>detail.replaceChildren()));
  }
+ const facetNames=['status','priority','rating','genre','year','collection'];
+ const facetLabels=new Map(facetNames.map(name=>[name,[...filters.elements[name].options].map(o=>[o.value,o.textContent])]));
  function renderRows(){
-  const v=formValues(filters),d=ctx.data,rows=listFilms(d,{...v,favorite:!!v.favorite,removed:!!v.removed});
+  const v=formValues(filters),d=ctx.data,criteria={...v,favorite:!!v.favorite,removed:!!v.removed},rows=listFilms(d,criteria),facets=filmFacets(d,criteria);
+  for(const [name,labels] of facetLabels)for(const [i,[value,label]] of labels.entries())filters.elements[name].options[i].textContent=label+' ('+(facets[name].get(value)??0)+')';
   list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' films'),...(rows.length?rows.map(t=>{
    const conflicts=d.historyConflicts.some(c=>c.aggregateId===t.id&&c.state==='open');
    const rating=d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null)?.score??null;
@@ -148,8 +151,8 @@ function renderFilmDetail(t,ctx,close){
   return h('section',{class:'stack film-watch-row',dataset:{watchId:r.id}},
    h('p',{},'Ronde '+cycle.number+' · '+watchLabel(r)),
    h('p',{class:'hint'},'Beoordeling ronde: '+(score===null?'Niet beoordeeld':String(score).replace('.',','))),
-   editable&&r.datePrecision!=='instant'?h('details',{},h('summary',{},'Kijkmoment corrigeren'),
-    form('film-correct-'+r.id,viewingFields(r),'Correctie opslaan',v=>executeFilmAction(ctx,{type:'correctMovieWatch',recordId:r.id,day:v.day||null,timeZone:v.day===r.effectiveAt&&r.datePrecision==='day'?r.timeZone:zone(),durationMinutes:v.minutes===''?null:Number(v.minutes),durationSource:v.source}),ctx)):null,
+   editable?h('details',{},h('summary',{},'Kijkmoment corrigeren'),
+    form('film-correct-'+r.id,viewingFields(r),'Correctie opslaan',v=>executeFilmAction(ctx,{type:'correctMovieWatch',recordId:r.id,instant:v.instant,day:v.day||null,timeZone:v.day===r.effectiveAt&&r.datePrecision==='day'?r.timeZone:zone(),durationMinutes:v.minutes===''?null:Number(v.minutes),durationSource:v.source}),ctx)):null,
    editable?h('details',{},h('summary',{},'Kijkronde beoordelen'),form('film-cycle-rating-'+r.id,[field('Beoordeling ronde',select('score',ratingOptions,score??''))],'Beoordeling ronde opslaan',v=>executeFilmAction(ctx,{type:'setMovieRating',titleId:t.id,cycleId:r.cycleId,score:v.score===''?null:Number(v.score)}),ctx)):null,
    editable?button('Intrekken',()=>{if(ctx.confirm('Kijkmoment intrekken? Het oorspronkelijke event blijft bewaard.'))return action(ctx,{type:'voidMovieWatch',recordId:r.id});},'btn btn-small'):null);
  }):h('p',{class:'hint'},'Nog geen kijkmomenten.'));

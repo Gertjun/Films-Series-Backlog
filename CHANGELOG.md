@@ -1,4 +1,7 @@
 # Changelog
+## 0.15.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Gecombineerde facet-aantallen, filters op exacte beoordeling inclusief nul, veilige selectie-terugval en correctie van exacte UTC-kijktijdstippen zonder verlies van precisie.
+
 ## 0.14.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Optionele handmatige filmmetadata, titelvarianten, releasejaar/genre-filters en speelduursortering. Historische kijktijdschatting uit bekende runtime, niet achteraf herberekenen. Causale collectielidmaatschapmutaties zonder fysieke verwijdering; behoud filters in DOM tijdens ontgrendelde sessie. Uitgebreide compatibiliteitsproeven.
 

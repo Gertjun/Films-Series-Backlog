@@ -1,5 +1,5 @@
 import {applyCommand} from './mutations.js';
-import {COLLECTIONS,TITLE_METADATA_FIELDS,isDay} from '../data/schema.js';
+import {COLLECTIONS,TITLE_METADATA_FIELDS,isDay,isInstant} from '../data/schema.js';
 import {validateVaultPayload} from '../data/vault-validation.js';
 export const STATUS_LABELS={backlog:'Backlog',inProgress:'Bezig',watched:'Bekeken',paused:'Gepauzeerd',stopped:'Gestopt'};
 export const normalizeTitle=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');
@@ -10,9 +10,34 @@ export function listFilms(data,{query='',status='all',favorite=false,removed=fal
  const needle=normalizeTitle(query),conflicted=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
  const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
  const members=new Set(data.collectionMembers.filter(m=>m.collectionId===collection&&m.active!==false).map(m=>m.titleId));
- const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||names(t).some(n=>n.includes(needle)))&&(genre==='all'||(genre==='unknown'?!(t.genres?.length):t.genres?.some(g=>'genre:'+normalizeTitle(g)===genre)))&&(year==='all'||(year==='unknown'?releaseYear(t)===null:releaseYear(t)===Number(year)))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'&&ratings.get(t.id)==null))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
+ const rows=data.mediaTitles.filter(t=>t.type==='movie'&&(removed?t.removedAt!==null:t.removedAt===null)&&(!needle||names(t).some(n=>n.includes(needle)))&&(genre==='all'||(genre==='unknown'?!(t.genres?.length):t.genres?.some(g=>'genre:'+normalizeTitle(g)===genre)))&&(year==='all'||(year==='unknown'?releaseYear(t)===null:releaseYear(t)===Number(year)))&&(!favorite||t.favorite)&&(priority==='all'||t.priority===Number(priority))&&(rating==='all'||(rating==='rated'?ratings.get(t.id)!=null:rating==='unrated'?ratings.get(t.id)==null:rating.startsWith('score:')&&ratings.get(t.id)===Number(rating.slice(6))))&&(collection==='all'||members.has(t.id))&&(status==='all'||(status==='conflict'?conflicted.has(t.id):!conflicted.has(t.id)&&t.status===status)));
  const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl',{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);
  return rows.sort((a,b)=>sort==='priority'?b.priority-a.priority||titleOrder(a,b):sort==='newest'?b.createdAt-a.createdAt||titleOrder(a,b):sort==='rating'?(ratings.get(b.id)??-1)-(ratings.get(a.id)??-1)||titleOrder(a,b):sort==='year'?(releaseYear(b)??-1)-(releaseYear(a)??-1)||titleOrder(a,b):sort==='runtime'?(a.runtimeMinutes??Infinity)-(b.runtimeMinutes??Infinity)||titleOrder(a,b):titleOrder(a,b));
+}
+// Count each facet with every other filter applied; its own selection is ignored.
+export function filmFacets(data,filter={}){
+ const result={};
+ const ratings=new Map(data.ratings.filter(r=>r.cycleId===null).map(r=>[r.titleId,r.score]));
+ const conflicts=new Set(data.historyConflicts.filter(c=>c.state==='open').map(c=>c.aggregateId));
+ const memberships=new Map();
+ for(const m of data.collectionMembers.filter(m=>m.active!==false)){
+  if(!memberships.has(m.titleId))memberships.set(m.titleId,[]);
+  memberships.get(m.titleId).push(m.collectionId);
+ }
+ const keys={
+  status:t=>[conflicts.has(t.id)?'conflict':t.status],
+  priority:t=>[String(t.priority)],
+  rating:t=>ratings.get(t.id)==null?['unrated']:['rated','score:'+ratings.get(t.id)],
+  genre:t=>t.genres?.length?[...new Set(t.genres.map(g=>'genre:'+normalizeTitle(g)))]:['unknown'],
+  year:t=>[releaseYear(t)===null?'unknown':String(releaseYear(t))],
+  collection:t=>memberships.get(t.id)??[]
+ };
+ for(const [facet,getKeys] of Object.entries(keys)){
+  const rows=listFilms(data,{...filter,[facet]:'all'}),counts=new Map([['all',rows.length]]);
+  for(const t of rows)for(const key of getKeys(t))counts.set(key,(counts.get(key)??0)+1);
+  result[facet]=counts;
+ }
+ return result;
 }
 export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
  if(!validateVaultPayload(snapshot)||!action||typeof action.type!=='string')throw Error('Ongeldige filmactie.');
@@ -56,6 +81,10 @@ export function applyFilmAction(snapshot,action,{now=Date.now()}={}){
  case 'correctMovieWatch':{
   const r=data.watchRecords.find(r=>r.id===action.recordId);film(r?.titleId);
   const day=action.day||null,minutes=action.durationMinutes??null;
+  if(r.datePrecision==='instant'){
+   if(!isInstant(action.instant))throw Error('Vul een geldig exact UTC-kijktijdstip in (ISO 8601).');
+   entityId=run({type:'correctWatch',recordId:r.id,effectiveAt:action.instant,datePrecision:'instant',timeZone:null,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});break;
+  }
   if(day!==null&&!isDay(day))throw Error('Ongeldige kijkdatum.');
   const zone=day===null?null:action.timeZone;
   if(day!==null){if(!zone)throw Error('Kies een tijdzone.');new Intl.DateTimeFormat('nl-NL',{timeZone:zone}).format();}

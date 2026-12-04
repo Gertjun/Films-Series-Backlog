@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialData,merge,reconcilePayload} from '../js/data/foundation.js';
-import {applyFilmAction,executeFilmAction,listFilms,matchingFilms} from '../js/domain/films.js';
+import {applyFilmAction,executeFilmAction,listFilms,matchingFilms,filmFacets} from '../js/domain/films.js';
+import {applyCommand} from '../js/domain/mutations.js';
 import {validateVaultPayload} from '../js/data/vault-validation.js';
 const at=Date.parse('2026-12-01T10:00:00.000Z');
 function add(d=initialData(),title='Film A'){return applyFilmAction(d,{type:'addMovie',title},{now:at});}
@@ -86,4 +87,24 @@ test('collection removal and re-add preserve identity and events, old restore ca
  const forged=structuredClone(c);forged.collectionMembers[0].active=true;assert.equal(validateVaultPayload(forged),false);
  const legacy=structuredClone(b);legacy.events.pop();delete legacy.collectionMembers[0].active;assert.ok(validateVaultPayload(legacy));
  const removed=act(legacy,{type:'removeMovieFromCollection',titleId:id,collectionId:collection},4);assert.ok(validateVaultPayload(removed));assert.equal(reconcilePayload(removed,legacy,{operation:'restore'}).collectionMembers[0].active,false);
+});
+
+test('facet counts ignore own selection and respect other filters including zero rating',()=>{
+ const a=add(),b=add(a.data,'Film B'),t=a.entityId;
+ const c=act(b.data,{type:'setMovieRating',titleId:t,score:0});
+ const d=act(c,{type:'editMovieMetadata',titleId:t,metadata:{genres:['Drama']}},2);
+ assert.deepEqual(listFilms(d,{rating:'score:0'}).map(x=>x.id),[t]);
+ assert.equal(listFilms(d,{rating:'score:1'}).length,0);
+ const facets=filmFacets(d,{rating:'score:0',genre:'genre:drama'});
+ assert.equal(facets.rating.get('all'),1);assert.equal(facets.rating.get('score:0'),1);
+ assert.equal(facets.genre.get('all'),1);assert.equal(facets.genre.get('genre:drama'),1);
+ const both=filmFacets(d,{rating:'unrated'});assert.equal(both.rating.get('all'),2);assert.equal(both.rating.get('unrated'),1);assert.equal(both.genre.get('unknown'),1);
+});
+test('exact instant correction preserves precision and never silently downgrades to a day',()=>{
+ const a=add(),b=applyCommand(a.data,{type:'startCycle',titleId:a.entityId},{now:at+1});
+ const c=applyCommand(b.data,{type:'recordWatch',cycleId:b.entityId,effectiveAt:'2026-11-29T20:01:02.345Z',datePrecision:'instant',timeZone:null,durationMinutes:80,durationSource:'actual'},{now:at+2});
+ const action={type:'correctMovieWatch',recordId:c.entityId,instant:'2026-11-29T21:02:03.456Z',durationMinutes:90,durationSource:'actual'};
+ const d=act(c.data,action,3);assert.equal(d.watchRecords[0].datePrecision,'instant');assert.equal(d.watchRecords[0].effectiveAt,action.instant);assert.equal(d.watchRecords[0].timeZone,null);
+ assert.deepEqual(d.events.slice(0,c.data.events.length),c.data.events);assert.ok(validateVaultPayload(d));
+ assert.throws(()=>act(c.data,{...action,instant:undefined,day:'2026-11-29'},4));
 });
