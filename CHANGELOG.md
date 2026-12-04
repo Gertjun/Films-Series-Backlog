@@ -1,4 +1,7 @@
 # Changelog
+## 0.9.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Officiële immutable Core 1.8.0; D12 merge-herstel geactiveerd met behoud actieve credentials; actuele herstelbediening en integrale tests. Geen fase-2-acceptatie.
+
 ## 0.8.0 – ontwikkelkandidaat (niet gepubliceerd)
 - D12 geregistreerd; gecontroleerde historiebehoudende herstelberekening met behoud van identiteiten en immutable events/checkpoints, bewijs via geïsoleerde Core-kluizen en karakterisatie van credential-rollback. Live afwijkend herstel nog geblokkeerd; afzonderlijke Core-beoordeling vereist.
 

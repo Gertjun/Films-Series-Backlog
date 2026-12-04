@@ -49,3 +49,7 @@ WP2.5 technisch groen [CI 47288493872](https://github.com/Gertjun/Films-Series-B
 
 ## WP2.6b – D12 en herstelberekening
 WP2.6a groen [CI 47290053975](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47290053975), 100/100. D12 geaccepteerd, v0.8.0 tussenkandidaat; herstelberekening en geïsoleerde versleutelde tests. [Core-beoordeling](phase-2-core-restore-assessment.md) open; live herstel niet geactiveerd. Geen fase-2-acceptatie.
+
+
+## WP2.6c – officiële Core 1.8.0 en D12
+Core D29 geaccepteerd, PR #77 gemerged, tag v1.8.0 immutable op 5feed396cb7c96a2afdd6268599d7e39b72c26d2, [release CI 47295223571](https://github.com/Gertjun/PWA-Core/actions/runs/47295223571), 228/228 en 21 checksums. ZIP API-digest a4b8c9f4037c3f686e8b477664e7d9f4742bded062024c6e157e8468bb296846; rechtstreekse download DNS-blokkade. Officiële tagbestanden en pin; app-versie 0.9.0, mergeRecovery aangesloten, correcte shell/HTML, echte APP herstel/sync en browserproeven. Nieuwe CI vereist. Privacy, bewezen herstel van dekking, complexe conflicten en upgradevalidatie blijven open.

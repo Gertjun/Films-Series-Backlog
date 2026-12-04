@@ -1,8 +1,9 @@
 // Compatibility entry point: legacy empty foundation -> domain schema 1.
-// Safe deterministic domain union; restore of divergent states stays gated until WP2.6.
+// D12 restore uses the audited recovery union; sync retains existing causal union.
 import {APP_ID,SCHEMA,COLLECTIONS,emptyDomain} from './schema.js';
 import {isFoundation,validatePayload} from './validation.js';
-import {mergeDomain,ReconciliationConflict} from './reconciliation.js';
+import {mergeDomain} from './reconciliation.js';
+import {mergeRecovery} from './recovery.js';
 export {APP_ID,SCHEMA,validatePayload};
 export const initialData=emptyDomain;
 function requireValid(d){if(!validatePayload(d))throw new Error('Ongeldige applicatiekluis.');}
@@ -20,11 +21,7 @@ export function merge(local,remote){
 }
 export function reconcilePayload(current,incoming,{operation}){
  if(!['restore','download','force'].includes(operation))throw new Error('Onbekende hersteloperatie.');
- if(operation==='restore'){
-  const a=appOnly(current),b=appOnly(incoming);
-  if(JSON.stringify(canonical(a))!==JSON.stringify(canonical(b)))throw new ReconciliationConflict('restorePolicyPending');
-  return canonical(a);
- }
+ if(operation==='restore')return mergeRecovery(current,incoming);
  return merge(current,incoming);
 }
 export function getMutationTimestamp(data){

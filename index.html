@@ -243,11 +243,12 @@
               <button id="btn-export-plain" class="btn btn-ghost" type="button">Leesbare export (JSON)</button>
             </div>
             <details class="disclosure">
-              <summary>Back-up terugzetten</summary>
+              <summary>Back-up samenvoegen</summary>
+              <p class="hint">Voegt geldige gegevens en historie uit de back-up samen met je huidige kluis. Je huidige wachtwoord en passkey blijven behouden. Onverenigbare gegevens worden geweigerd.</p>
               <form id="form-restore" class="stack">
                 <label class="field"><span>Back-upbestand</span><input type="file" name="file" accept="application/json,.json"></label>
                 <label class="field"><span>Wachtwoord van de back-up</span><input type="password" name="password" autocomplete="off" required></label>
-                <div class="button-row"><button class="btn" type="submit">Terugzetten</button></div>
+                <div class="button-row"><button class="btn" type="submit">Samenvoegen</button></div>
                 <p id="restore-error" class="form-error" role="alert" hidden></p>
               </form>
             </details>

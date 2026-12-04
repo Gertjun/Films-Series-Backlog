@@ -5,3 +5,6 @@ Open besluit: herstel als expliciete historiebehoudende samenvoeging (duidelijk 
 
 ## D12 geaccepteerd — WP2.6b
 Opdrachtgever heeft optie B geaccepteerd; C blijft toekomstig afzonderlijk commando. `mergeRecovery` controleert beide snapshots, causal union, eind-audit en behoud van alle collectie-identiteiten en inhoud van events/checkpoints. Het is nog niet aangesloten op APP.reconcilePayload restore: generieke confirm en credential-rollback zijn aangetroffen. Karakterisatie en veilige herstelberekening afzonderlijk getest. [Core-beoordeling](phase-2-core-restore-assessment.md). Geen stil herstelverlies; onverenigbare data blijven geblokkeerd. Historische dekking wordt niet kunstmatig hersteld; privacyverwijdering nog niet geclaimd.
+
+## WP2.6c – D12 geactiveerd op officiële Core 1.8.0
+Core D29 opt-in `restoreMode:'merge'` behoudt actieve wrapping, sleutel en device settings. APP restore gebruikt mergeRecovery met verplichte dubbele audit en identiteitsbehoud. Legacy structurele fixtures zijn geen valide herstelbronnen. Oudere back-ups kunnen niet stil terugrollen. Onafhankelijke backupkey en remote-only events worden getest via mock PUT; echte shellconfirm en wachtwoordheropening in Chromium. Geen echte SyncData/passkeytests. Herstel van onbekende dekking en privacybeleid nog open; geen faseacceptatie.

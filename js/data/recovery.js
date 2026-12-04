@@ -1,5 +1,4 @@
-// D12 recovery calculation. Not enabled on the live restore route until
-// the generic Core shell accurately describes it and retains local credentials.
+// D12 audited recovery union, activated via official Core 1.8.0 merge mode.
 import {merge} from './foundation.js';
 import {validateVaultPayload} from './vault-validation.js';
 import {COLLECTIONS} from './schema.js';
