@@ -16,6 +16,13 @@ export function seriesEpisodes(data,titleId){
 }
 // Only known released regular episodes belong to the denominator. This first
 // candidate deliberately cannot claim catalog completeness or series completion.
+// Fresh read-only title slices for bulk display; never used as a vault validator.
+export function seriesProjectionIndex(data){
+ const grouped=(rows,key)=>{const map=new Map();for(const r of rows){const id=key(r);if(!map.has(id))map.set(id,[]);map.get(id).push(r);}return map;};
+ const titles=grouped(data.mediaTitles,r=>r.id),seasons=grouped(data.seasons,r=>r.titleId),parent=new Map(data.seasons.map(s=>[s.id,s.titleId])),episodes=grouped(data.episodes,r=>parent.get(r.seasonId)),cycles=grouped(data.watchCycles,r=>r.titleId),watches=grouped(data.watchRecords,r=>r.titleId),events=grouped(data.events,r=>r.aggregateId),conflicts=grouped(data.historyConflicts,r=>r.aggregateId);
+ const slice=id=>({mediaTitles:titles.get(id)??[],seasons:seasons.get(id)??[],episodes:episodes.get(id)??[],watchCycles:cycles.get(id)??[],watchRecords:watches.get(id)??[],events:events.get(id)??[],historyConflicts:conflicts.get(id)??[]});
+ return {progress:(id,options)=>seriesProgress(slice(id),id,options),episodes:id=>seriesEpisodes(slice(id),id)};
+}
 export function seriesProgress(data,titleId,{day=localDay(),cycleId=null}={}){
  if(!isDay(day))reject('Ongeldige peildatum.');
  const title=data.mediaTitles.find(t=>t.id===titleId&&t.type==='series');if(!title)reject('Serie niet gevonden.');

@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.28.0'));
+  assert.ok(names.includes('shell:/films/:0.29.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -573,8 +573,12 @@ try {
   await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
   assert.equal(await csvHost.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
   assert.equal(await portable.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
+  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
+  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
+  await preview.getByText('Voorbeeld geladen.',{exact:true}).waitFor();
   await page.locator('.app-nav-btn[data-screen=settings]').click();
   await page.locator('#dlg-settings').waitFor({state:'visible'});
+  assert.equal(await preview.locator('#preview-results').count(),0);
   assert.equal(await portable.locator('#portable-commit').count(),0);
   assert.equal(await csvHost.locator('#csv-commit').count(),0);
   await page.locator('#settings-menu [data-page=backup]').click();
@@ -633,6 +637,27 @@ try {
   assert.deepEqual(await snapshot(),beforeUX);
   assert.equal(providerRequests.length,requestsPortable);
   console.log('PASS: app keyboard title focus/return, five responsive widths, named scroll regions, import previews cleared on settings, theme contrast and read-only UX');
+  // CSV preview must be purged on an actual lock, not merely hidden.
+  await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();
+  await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+  await page.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
+  assert.equal(await page.locator('#csv-preview').count(),0);
+  await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();
+  await csvHost.waitFor();assert.equal(await csvHost.locator('#csv-commit').count(),0);
+  const postUXLock=await snapshot();assert.deepEqual(postUXLock.data,beforeUX.data);assert.equal(postUXLock.vault,beforeUX.vault);assert.equal(postUXLock.device,beforeUX.device);
+  // Real separate user confirmation of the current stock after CSV import.
+  const beforeCoverage=await snapshot();
+  await csvHost.getByRole('button',{name:'Actuele stand bevestigen'}).click();
+  await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Actuele stand bevestigd'));
+  const afterCoverage=await snapshot();
+  assert.equal(afterCoverage.data.historyCheckpoints.length,beforeCoverage.data.historyCheckpoints.length+1);
+  assert.equal(afterCoverage.data.historyCheckpoints.at(-1).coverage,'known');
+  assert.equal(afterCoverage.data.historyCheckpoints.at(-1).reason,'restore');
+  for(const old of beforeCoverage.data.events)assert.deepEqual(afterCoverage.data.events.find(e=>e.id===old.id),old);
+  assert.deepEqual(afterCoverage.data.watchRecords,beforeCoverage.data.watchRecords);
+  assert.equal(afterCoverage.device,beforeCoverage.device);
+  console.log('PASS: actual CSV lock purge, metadata settings purge and explicit current coverage confirmation without historical rewrite');
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
   await page.locator('#analysis-coverage').waitFor();
   console.log('PASS: actual offline personal JSON download/roundtrip, validated preview, navigation/lock purge, transactional import, key/device retention, idempotency');

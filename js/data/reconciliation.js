@@ -29,8 +29,10 @@ function eventValue(e,field,index){
 }
 const fields={status:['status'],priority:['priority'],removedAt:['removedAt'],cycle:['status','completedAt'],rating:['score'],watch:['effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId','voided']};
 const valueOf=(r,field)=>fields[field].length===1?r[fields[field][0]]:Object.fromEntries(fields[field].map(k=>[k,r[k]]));
-function relevant(events,id,field,conflicts){
+function groupEvents(events,key){const map=new Map();for(const e of events){const id=e[key];if(!map.has(id))map.set(id,[]);map.get(id).push(e);}return map;}
+function relevant(source,id,field,conflicts){
  const kinds={priority:['titleAdded','priorityChanged'],removedAt:['titleAdded','titleRemoved','titleRestored'],cycle:['watchCycleStarted','watchCycleCompleted','seriesCycleCompleted','watchCycleReopened'],rating:['ratingChanged'],watch:['watchRecorded','watchCorrected','watchVoided']};
+ const events=(field==='status'?source.byAggregate:source.byEntity).get(id)??[];
  return events.filter(e=>field==='status'?e.aggregateId===id&&isStatus(e,conflicts):e.entityId===id&&kinds[field].includes(e.kind));
 }
 function statusConflict(out,aggregateId,events){
@@ -56,9 +58,9 @@ function mergeConflicts(a,b,events){
 // Equal frontier with unequal values or incomparable edits fails closed.
 function mergeDetail(field,a,b,ctx){
  if(equal(a[field],b[field]))return a[field];
- const events=es=>es.filter(e=>e.entityId===a.id&&(e.kind==='titleAdded'||e.kind==='titleDetailsChanged'&&e.payload.fields.includes(field)));
- const left=new Set(ctx.ca.maxima(events(ctx.a.events)).map(e=>e.id)),right=new Set(ctx.cb.maxima(events(ctx.b.events)).map(e=>e.id));
- const heads=ctx.cu.maxima(events(ctx.out.events)).map(e=>e.id);
+ const events=source=>(source.byEntity.get(a.id)??[]).filter(e=>e.entityId===a.id&&(e.kind==='titleAdded'||e.kind==='titleDetailsChanged'&&e.payload.fields.includes(field)));
+ const left=new Set(ctx.ca.maxima(events(ctx.aIndex)).map(e=>e.id)),right=new Set(ctx.cb.maxima(events(ctx.bIndex)).map(e=>e.id));
+ const heads=ctx.cu.maxima(events(ctx.outIndex)).map(e=>e.id);
  if(!left.size||!right.size||!heads.length)fail('missingDetailEvidence');
  const l=heads.every(id=>left.has(id)),r=heads.every(id=>right.has(id));
  if(l===r)fail('concurrentDetail');
@@ -67,13 +69,13 @@ function mergeDetail(field,a,b,ctx){
 function mergeMembership(a,b,ctx){
  const stable=r=>({id:r.id,createdAt:r.createdAt,collectionId:r.collectionId,titleId:r.titleId});
  if(!equal(stable(a),stable(b)))fail('recordIdentity');
- const events=es=>es.filter(e=>e.entityId===a.id&&e.kind==='collectionMembershipChanged');
+ const events=source=>(source.byEntity.get(a.id)??[]).filter(e=>e.entityId===a.id&&e.kind==='collectionMembershipChanged');
  for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]]){
-  const heads=ci.maxima(events(source.events));
+  const heads=ci.maxima(events(source===ctx.a?ctx.aIndex:ctx.bIndex));
   if(!heads.length){if(Object.hasOwn(record,'active'))fail('missingMembershipEvidence');}
   else if(!Object.hasOwn(record,'active')||heads.some(e=>e.payload.active!==record.active))fail('membershipProjection');
  }
- const heads=ctx.cu.maxima(events(ctx.out.events));
+ const heads=ctx.cu.maxima(events(ctx.outIndex));
  if(!heads.length)fail('recordConflict');
  const active=heads[0].payload.active;
  if(heads.some(e=>e.payload.active!==active))fail('concurrentMembership');
@@ -81,12 +83,12 @@ function mergeMembership(a,b,ctx){
 }
 function mergeCollection(a,b,ctx){
  if(a.createdAt!==b.createdAt)fail('recordIdentity');
- const events=(es,kinds)=>es.filter(e=>e.aggregateId===a.id&&kinds.includes(e.kind));
+ const events=(source,kinds)=>(source.byAggregate.get(a.id)??[]).filter(e=>e.aggregateId===a.id&&kinds.includes(e.kind));
  const creation=es=>events(es,['collectionCreated']).map(e=>e.id);
- if(!equal(creation(ctx.a.events),creation(ctx.b.events)))fail('collectionOrigin');
+ if(!equal(creation(ctx.aIndex),creation(ctx.bIndex)))fail('collectionOrigin');
  const names=['collectionCreated','collectionRenamed'];
- const left=ctx.ca.maxima(events(ctx.a.events,names)),right=ctx.cb.maxima(events(ctx.b.events,names));
- const all=ctx.cu.maxima(events(ctx.out.events,names));
+ const left=ctx.ca.maxima(events(ctx.aIndex,names)),right=ctx.cb.maxima(events(ctx.bIndex,names));
+ const all=ctx.cu.maxima(events(ctx.outIndex,names));
  let name=a.name;
  if(a.name!==b.name){
   const l=all.length>0&&all.every(e=>left.some(p=>p.id===e.id)),r=all.length>0&&all.every(e=>right.some(p=>p.id===e.id));
@@ -97,10 +99,10 @@ function mergeCollection(a,b,ctx){
  }
  const status=es=>events(es,['collectionArchiveChanged']);
  for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]]){
-  const heads=ci.maxima(status(source.events));
+  const heads=ci.maxima(status(source===ctx.a?ctx.aIndex:ctx.bIndex));
   if(heads.length?(!Object.hasOwn(record,'archived')||heads.some(e=>e.payload.archived!==record.archived)):Object.hasOwn(record,'archived'))fail('collectionArchiveProjection');
  }
- const heads=ctx.cu.maxima(status(ctx.out.events)),out={id:a.id,createdAt:a.createdAt,updatedAt:Math.max(a.updatedAt,b.updatedAt),name};
+ const heads=ctx.cu.maxima(status(ctx.outIndex)),out={id:a.id,createdAt:a.createdAt,updatedAt:Math.max(a.updatedAt,b.updatedAt),name};
  if(heads.length){
   const archived=heads[0].payload.archived;
   if(heads.some(e=>e.payload.archived!==archived))fail('concurrentCollectionArchive');
@@ -111,9 +113,9 @@ function mergeCollection(a,b,ctx){
 function mergeCatalogRecord(key,a,b,ctx){
  const kinds=catalogEventKinds(key),parent=key==='seasons'?'titleId':'seasonId';
  if(a.createdAt!==b.createdAt||a[parent]!==b[parent])fail('catalogIdentity');
- const sourceEvents=source=>source.events.filter(e=>e.entityId===a.id&&kinds.includes(e.kind));
- for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]])if(!catalogRecordProjection(key,record,sourceEvents(source),ci))fail('catalogProjection');
- const ae=sourceEvents(ctx.a),be=sourceEvents(ctx.b),all=sourceEvents(ctx.out);
+ const sourceEvents=source=>(source.byEntity.get(a.id)??[]).filter(e=>e.entityId===a.id&&kinds.includes(e.kind));
+ for(const [record,source,ci] of [[a,ctx.a,ctx.ca],[b,ctx.b,ctx.cb]])if(!catalogRecordProjection(key,record,sourceEvents(source===ctx.a?ctx.aIndex:ctx.bIndex),ci))fail('catalogProjection');
+ const ae=sourceEvents(ctx.aIndex),be=sourceEvents(ctx.bIndex),all=sourceEvents(ctx.outIndex);
  if(!all.length){if(equal(a,b))return a;fail('legacyCatalogConflict');}
  const origins=all.filter(e=>kinds.slice(0,2).includes(e.kind)),hs=ctx.cu.maxima(all);
  if(origins.length!==1||hs.length!==1)fail('concurrentCatalog');
@@ -128,7 +130,7 @@ function mergeCatalogRecord(key,a,b,ctx){
 function mergeService(a,b,ctx){
  const stable=r=>({id:r.id,createdAt:r.createdAt,name:r.name,region:r.region});
  if(!equal(stable(a),stable(b)))fail('serviceIdentity');
- const ae=serviceEvents(ctx.a.events,a.id),be=serviceEvents(ctx.b.events,b.id),es=serviceEvents(ctx.out.events,a.id);
+ const ae=serviceEvents(ctx.aIndex.byAggregate.get(a.id)??[],a.id),be=serviceEvents(ctx.bIndex.byAggregate.get(b.id)??[],b.id),es=serviceEvents(ctx.outIndex.byAggregate.get(a.id)??[],a.id);
  if(!serviceProjection(a,ae,ctx.ca)||!serviceProjection(b,be,ctx.cb))fail('serviceProjection');
  if(!es.length){if(equal(a,b))return a;fail('legacyServiceConflict');}
  const origins=es.filter(e=>e.kind==='serviceCreated'||e.kind==='serviceObserved');
@@ -158,8 +160,8 @@ function mergeRecord(key,a,b,ctx){
  for(const name of names){
   const av=valueOf(a,name),bv=valueOf(b,name);
   if(equal(av,bv)&&name!=='status')continue;
-  const ea=ctx.ca.maxima(relevant(ctx.a.events,a.id,name,ctx.conflicts)),eb=ctx.cb.maxima(relevant(ctx.b.events,b.id,name,ctx.conflicts));
-  const all=ctx.cu.maxima(relevant(ctx.out.events,a.id,name,ctx.conflicts));
+  const ea=ctx.ca.maxima(relevant(ctx.aIndex,a.id,name,ctx.conflicts)),eb=ctx.cb.maxima(relevant(ctx.bIndex,b.id,name,ctx.conflicts));
+  const all=ctx.cu.maxima(relevant(ctx.outIndex,a.id,name,ctx.conflicts));
   // Existing identical legacy states without evidence may be retained, never used
   // as proof that a different state is causally valid.
   if(!ea.length||!eb.length||!all.length){if(equal(av,bv))continue;fail('missingEvidence');}
@@ -194,14 +196,15 @@ export function mergeDomain(a,b){
  const out=emptyDomain();out.events=union(a.events,b.events);out.historyCheckpoints=union(a.historyCheckpoints,b.historyCheckpoints);
  out.historyConflicts=mergeConflicts(a.historyConflicts,b.historyConflicts,out.events);
  const conflicts=new Map(out.historyConflicts.map(c=>[c.id,c]));
- const ctx={a,b,out,conflicts,ca:causalIndex(a.events),cb:causalIndex(b.events),cu:causalIndex(out.events)};
+ const index=source=>({byEntity:groupEvents(source.events,'entityId'),byAggregate:groupEvents(source.events,'aggregateId')});
+ const ctx={a,b,out,conflicts,aIndex:index(a),bIndex:index(b),outIndex:index(out),ca:causalIndex(a.events),cb:causalIndex(b.events),cu:causalIndex(out.events)};
  for(const key of COLLECTIONS.filter(k=>!['events','historyCheckpoints','historyConflicts'].includes(k))){
   const left=new Map(a[key].map(r=>[r.id,r])),right=new Map(b[key].map(r=>[r.id,r]));
   out[key]=[...new Set([...left.keys(),...right.keys()])].sort(compareId).map(id=>left.has(id)&&right.has(id)?mergeRecord(key,left.get(id),right.get(id),ctx):(left.get(id)??right.get(id)));
  }
  duplicateWatches(out,ctx.cu);
  out.historyConflicts=sorted(out.historyConflicts);
- if(out.watchCycles.some(r=>out.events.some(e=>e.entityId===r.id&&['seriesCycleCompleted','watchCycleReopened'].includes(e.kind))&&!cycleProjection(out.events.filter(e=>e.entityId===r.id&&cycleKinds.includes(e.kind)),ctx.cu)))fail('concurrentCycle');
+ if(out.watchCycles.some(r=>(ctx.outIndex.byEntity.get(r.id)??[]).some(e=>e.entityId===r.id&&['seriesCycleCompleted','watchCycleReopened'].includes(e.kind))&&!cycleProjection((ctx.outIndex.byEntity.get(r.id)??[]).filter(e=>e.entityId===r.id&&cycleKinds.includes(e.kind)),ctx.cu)))fail('concurrentCycle');
  if(!validatePayload(out))fail('incompatibleRecords');
  return canonical(out);
 }

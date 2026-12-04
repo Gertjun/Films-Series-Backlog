@@ -1,4 +1,7 @@
 # Changelog
+## 0.29.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Verse causale indexen bij samenvoeging, catalogus en duplicaatdetectie; scoped seriesprojecties, volledige facets zonder overbodige sortering, paginering 40 titels. Vergelijkende synthetische schaalproef op exacte 0.27.0 en kandidaat; aanvullende CSV/metadata-privacy- en meetpuntbrowserproef. Geen wijziging Core, schema of licentiepoort; onafhankelijke CI vereist.
+
 ## 0.28.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Fase 7 geaccepteerd, fase 8 parallel gestart. Responsieve appbediening, benoemde scrollregio's, focus bij titelopening en terugkeer, scrollbehoud series, toegankelijke importtabellen, previewwissen bij instellingen, duidelijke scheiding technische Core-export/persoonlijke JSON/CSV. Geen Core-, schema- of providerwijziging; onafhankelijke CI vereist.
 

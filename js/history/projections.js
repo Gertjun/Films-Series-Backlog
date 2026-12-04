@@ -40,6 +40,7 @@ function watchProjection(events,ci){
 export function auditHistory(data){
  if(!validatePayload(data)||data.stage!=='domain')return {valid:false,issues:[{code:'schema',id:null}]};
  const issues=[],bad=(code,id)=>issues.push({code,id}),ci=causalIndex(data.events),byAggregate=group(data.events,e=>e.aggregateId),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
+ const conflictsByAggregate=group(data.historyConflicts,c=>c.aggregateId),watchById=new Map(data.watchRecords.map(r=>[r.id,r]));
  for(const e of data.events){
   if(e.parentEventIds.some(id=>ci.index.get(id)?.aggregateId!==e.aggregateId))bad('crossAggregateParent',e.id);
   if(e.kind==='seriesCatalogConfirmed'){
@@ -55,7 +56,7 @@ export function auditHistory(data){
  }
  for(const t of data.mediaTitles){
   const events=byAggregate.get(t.id)??[],p=titleProjection(events,ci,conflicts);
-  const open=data.historyConflicts.filter(c=>c.aggregateId===t.id&&c.kind==='status'&&c.state==='open');
+  const open=(conflictsByAggregate.get(t.id)??[]).filter(c=>c.kind==='status'&&c.state==='open');
   const changed=new Set(events.filter(e=>e.kind==='titleDetailsChanged').flatMap(e=>e.payload.fields));
   if((t.favorite&&!changed.has('favorite'))||(t.notes!==''&&!changed.has('notes'))||TITLE_METADATA_FIELDS.some(k=>Object.hasOwn(t,k)&&!changed.has(k)))bad('detailEvidence',t.id);
   const explicit=p.status===null&&open.some(c=>equal([...c.eventIds].sort(compareId),p.statusHeads))&&p.statuses?.includes(t.status);
@@ -71,7 +72,7 @@ export function auditHistory(data){
    if(c.id!==conflictIdentity('status',c.aggregateId,c.eventIds)||es.length<2||es.some(e=>!e||e.aggregateId!==c.aggregateId||!['titleAdded','statusChanged'].includes(e.kind))||same(es.map(e=>statusValue(e,ci)))||es.some(e=>es.some(f=>e.id!==f.id&&ci.precedes(e.id,f.id))))bad('statusConflictEvidence',c.id);
   }
   if(c.kind==='duplicateWatch'){
-   const es=c.eventIds.map(id=>ci.index.get(id)),rs=es.map(e=>data.watchRecords.find(r=>r.id===e?.entityId));
+   const es=c.eventIds.map(id=>ci.index.get(id)),rs=es.map(e=>watchById.get(e?.entityId));
    if(c.id!==conflictIdentity('duplicateWatch',c.aggregateId,c.eventIds)||es.length<2||es.some(e=>e?.kind!=='watchRecorded'||e.aggregateId!==c.aggregateId)||rs.some(r=>!r)||new Set(rs.map(r=>r?.id)).size!==es.length||es.some(e=>!es.some(f=>e.id!==f.id&&!ci.precedes(e.id,f.id)&&!ci.precedes(f.id,e.id))))bad('duplicateConflictEvidence',c.id);
    else if(c.state==='resolved'){
     const resolution=ci.index.get(c.resolutionEventId),p=resolution?.payload;
@@ -121,7 +122,7 @@ export function auditHistory(data){
   const heads=ci.maxima(archives);
   if(heads.length?(!Object.hasOwn(r,'archived')||heads.some(e=>e.payload.archived!==r.archived)):Object.hasOwn(r,'archived'))bad('collectionArchiveProjection',r.id);
  }
- for(const r of data.streamingServices)if(!serviceProjection(r,serviceEvents(data.events,r.id),ci))bad('serviceProjection',r.id);
+ for(const r of data.streamingServices)if(!serviceProjection(r,serviceEvents(byAggregate.get(r.id)??[],r.id),ci))bad('serviceProjection',r.id);
  for(const r of data.collectionMembers){
   const heads=ci.maxima((byEntity.get(r.id)??[]).filter(e=>e.kind==='collectionMembershipChanged'));
   if(heads.length?(!Object.hasOwn(r,'active')||heads.some(e=>e.payload.active!==r.active)):Object.hasOwn(r,'active'))bad('membershipProjection',r.id);

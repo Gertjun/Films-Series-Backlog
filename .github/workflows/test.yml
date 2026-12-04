@@ -64,3 +64,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/films-service-old"
           git archive ddc69887b40598e076f9c47904d650a6a0a37300 | tar -x -C "$RUNNER_TEMP/films-service-old"
           FILMS_SERVICE_OLD_ROOT="$RUNNER_TEMP/films-service-old" FILMS_PROVIDER_OLD_ROOT="$RUNNER_TEMP/films-provider-old" FILMS_CATALOG_OLD_ROOT="$RUNNER_TEMP/films-catalog-old" FILMS_D16_OLD_ROOT="$RUNNER_TEMP/films-d16-old" FILMS_SERIES_OLD_ROOT="$RUNNER_TEMP/films-series-old" FILMS_LAST_ROOT="$RUNNER_TEMP/films-last" FILMS_PREVIOUS_ROOT="$RUNNER_TEMP/films-previous" FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs
+
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Vergelijk exacte fase-7-baseline en kandidaat
+        run: |
+          mkdir -p "$RUNNER_TEMP/films-perf-baseline"
+          git archive 68fb2d9e5a5a83b1d5f4ab8625cd129caf0ab429 | tar -x -C "$RUNNER_TEMP/films-perf-baseline"
+          FILMS_PERF_BASELINE="$RUNNER_TEMP/films-perf-baseline" node tests/performance-compare.mjs

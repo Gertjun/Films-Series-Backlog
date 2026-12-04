@@ -34,9 +34,9 @@ export function catalogAt(events,titleId,ci,cut=null){
  const xs=events.filter(e=>e.aggregateId===titleId&&catalogKinds.includes(e.kind)&&(!cut||ci.precedes(e.id,cut)));
  const seasons=new Map(),episodes=new Map();
  for(const kind of ['season','episode']){
-  const rows=xs.filter(e=>e.kind.startsWith(kind)),ids=new Set(rows.map(e=>e.entityId));
-  for(const id of ids){
-   const hs=ci.maxima(rows.filter(e=>e.entityId===id));
+  const rows=new Map();for(const e of xs.filter(e=>e.kind.startsWith(kind))){if(!rows.has(e.entityId))rows.set(e.entityId,[]);rows.get(e.entityId).push(e);}
+  for(const [id,records] of rows){
+   const hs=ci.maxima(records);
    if(hs.length!==1)return null;
    (kind==='season'?seasons:episodes).set(id,hs[0].payload);
   }

@@ -3,8 +3,12 @@ import {card,emptyState} from '../core/ui.js';
 import {STATUS_LABELS,listFilms,executeFilmAction,matchingFilms,normalizeTitle,releaseYear,filmFacets,listMedia,mediaFacets} from '../domain/films.js';
 import {executeServiceAction,serviceOptions,serviceLabel} from '../domain/services.js';
 import {executeCommand} from '../domain/mutations.js';
-import {executeSeriesAction,matchingSeries,seriesEpisodes,seriesProgress,localDay} from '../domain/series.js';
+import {executeSeriesAction,matchingSeries,seriesEpisodes,seriesProjectionIndex,seriesProgress,localDay} from '../domain/series.js';
 const button=(text,fn,cls='btn')=>h('button',{type:'button',class:cls,onClick:fn},text);
+const PAGE_SIZE=40;
+const clampPage=(page,total)=>Math.max(0,Math.min(Number.isInteger(page)?page:0,Math.ceil(total/PAGE_SIZE)-1));
+const pageRows=(rows,page)=>rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
+function pager(total,page,go){if(total<=PAGE_SIZE)return h('span',{hidden:true});return h('div',{class:'button-row',role:'group','aria-label':'Resultaatpagina'},h('button',{type:'button',class:'btn',disabled:page===0,onClick:()=>go(page-1)},'Vorige pagina'),h('span',{class:'hint',role:'status'},(page*PAGE_SIZE+1)+'–'+Math.min(total,(page+1)*PAGE_SIZE)+' van '+total),h('button',{type:'button',class:'btn',disabled:(page+1)*PAGE_SIZE>=total,onClick:()=>go(page+1)},'Volgende pagina'));}
 const field=(label,control)=>h('label',{class:'field'},h('span',{},label),control);
 function select(name,options,value){const el=h('select',{name},options.map(([v,l])=>h('option',{value:v},l)));el.value=String(value);if(el.selectedIndex<0)el.selectedIndex=0;return el;}
 function form(id,fields,label,submit,ctx){
@@ -53,7 +57,7 @@ function viewingFields(r={},data){
 export function captureLibraryState(root){
  const old=root.querySelector('#film-filters');
  if(!old)return root.querySelector('[data-library-state]');
- return h('div',{hidden:true,dataset:{libraryState:JSON.stringify({filter:formValues(old),selected:root.querySelector('[data-film-detail]')?.dataset.filmDetail??root.querySelector('[data-series-detail]')?.dataset.seriesDetail,seriesFilter:root.querySelector('#series-filters')?formValues(root.querySelector('#series-filters')):{},scroll:root.querySelector('#film-list')?.scrollTop??0,seriesScroll:root.querySelector('#series-list')?.scrollTop??0,collectionsOpen:root.querySelector('#collection-manager')?.open??false,servicesOpen:root.querySelector('#service-manager')?.open??false})}});
+ return h('div',{hidden:true,dataset:{libraryState:JSON.stringify({filter:formValues(old),selected:root.querySelector('[data-film-detail]')?.dataset.filmDetail??root.querySelector('[data-series-detail]')?.dataset.seriesDetail,seriesFilter:root.querySelector('#series-filters')?formValues(root.querySelector('#series-filters')):{},scroll:root.querySelector('#film-list')?.scrollTop??0,seriesScroll:root.querySelector('#series-list')?.scrollTop??0,moviePage:Number(root.querySelector('#film-list')?.dataset.page??0),seriesPage:Number(root.querySelector('#series-list')?.dataset.page??0),collectionsOpen:root.querySelector('#collection-manager')?.open??false,servicesOpen:root.querySelector('#service-manager')?.open??false})}});
 }
 function renderCollectionManager(data,ctx,open,expanded){
  const create=form('collection-create',[field('Collectienaam',h('input',{name:'name',required:true,maxlength:500,autocomplete:'off'}))],'Collectie aanmaken',v=>executeFilmAction(ctx,{type:'createCollection',name:v.name}),ctx);
@@ -92,7 +96,7 @@ export function renderLibrary(root,ctx){
  // State exists only in the currently rendered screen, never in localStorage.
  const stateNode=captureLibraryState(root),state=stateNode?JSON.parse(stateNode.dataset.libraryState):{},filter=state.filter??{};
  const selected=state.selected;
- const oldScroll=state.scroll??0;
+ const oldScroll=state.scroll??0;let moviePage=state.moviePage??0;
  const data=ctx.data,detail=h('div',{id:'film-detail'}),list=h('div',{id:'film-list',class:'film-list',role:'region','aria-label':'Filmresultaten',tabindex:'0'});
  const movieData=data.mediaTitles.filter(t=>t.type==='movie');
  const genres=[...new Map(movieData.flatMap(t=>t.genres??[]).map(g=>[normalizeTitle(g),g])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'nl'));
@@ -114,7 +118,7 @@ export function renderLibrary(root,ctx){
   field('Geregistreerd via',select('service',serviceFilterOptions(data),filter.service??'all')),
   h('label',{class:'check'},h('input',{type:'checkbox',name:'favorite',checked:!!filter.favorite}),'Alleen favorieten'),
   h('label',{class:'check'},h('input',{type:'checkbox',name:'removed',checked:!!filter.removed}),'Verwijderde films'),
-  button('Filters wissen',()=>{filters.reset();filters.elements.query.value='';filters.elements.status.value='all';filters.elements.sort.value='title';filters.elements.priority.value='all';filters.elements.rating.value='all';filters.elements.collection.value='all';filters.elements.service.value='all';filters.elements.genre.value='all';filters.elements.year.value='all';filters.elements.favorite.checked=false;filters.elements.removed.checked=false;renderRows();},'btn btn-ghost'));
+  button('Filters wissen',()=>{filters.reset();filters.elements.query.value='';filters.elements.status.value='all';filters.elements.sort.value='title';filters.elements.priority.value='all';filters.elements.rating.value='all';filters.elements.collection.value='all';filters.elements.service.value='all';filters.elements.genre.value='all';filters.elements.year.value='all';filters.elements.favorite.checked=false;filters.elements.removed.checked=false;moviePage=0;renderRows();},'btn btn-ghost'));
  function open(id,moveFocus=true){
   const t=ctx.data.mediaTitles.find(x=>x.id===id);if(!t){detail.replaceChildren();return;}
   const row=()=>[...root.querySelectorAll('[data-film-id],[data-series-id]')].find(el=>(el.dataset.filmId??el.dataset.seriesId)===id);
@@ -128,18 +132,19 @@ export function renderLibrary(root,ctx){
  function renderRows(){
   const v=formValues(filters),d=ctx.data,criteria={...v,favorite:!!v.favorite,removed:!!v.removed},rows=listFilms(d,criteria),facets=filmFacets(d,criteria);
   for(const [name,labels] of facetLabels)for(const [i,[value,label]] of labels.entries())filters.elements[name].options[i].textContent=label+' ('+(facets[name].get(value)??0)+')';
-  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' films'),...(rows.length?rows.map(t=>{
+  moviePage=clampPage(moviePage,rows.length);list.dataset.page=String(moviePage);
+  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' films'),...(rows.length?pageRows(rows,moviePage).map(t=>{
    const conflicts=d.historyConflicts.some(c=>c.aggregateId===t.id&&c.state==='open');
    const rating=d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null)?.score??null;
    return h('button',{type:'button',class:'film-row',dataset:{filmId:t.id},onClick:()=>open(t.id)},
     h('span',{class:'film-poster-placeholder','aria-hidden':'true'},'▣'),
     h('span',{class:'film-row-main'},h('strong',{},t.title+(releaseYear(t)?' ('+releaseYear(t)+')':'')),h('span',{class:'hint'},[...(t.genres??[]),t.runtimeMinutes?t.runtimeMinutes+' min':null].filter(Boolean).join(' · ')),h('span',{class:'hint'},conflicts?'Conflict – status onzeker':STATUS_LABELS[t.status]+' · Prioriteit '+t.priority)),
     h('span',{class:'film-row-end'},t.favorite?h('span',{'aria-label':'Favoriet'},'★'):null,h('span',{'aria-label':rating===null?'Niet beoordeeld':'Beoordeling '+rating},rating===null?'—':String(rating))));
-  }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]));
+  }):[emptyState('Nog geen titels','Voeg een film toe of pas de filters aan.')]),pager(rows.length,moviePage,n=>{moviePage=n;renderRows();list.scrollTop=0;list.focus();}));
  }
- filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query')renderRows();});filters.addEventListener('change',e=>{if(e.target.name!=='query')renderRows();});
- const series=renderSeriesLibrary(data,ctx,open,state.seriesFilter??{});
- const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;renderRows();series.selectCollection(id);list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
+ filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query'){moviePage=0;renderRows();}});filters.addEventListener('change',e=>{if(e.target.name!=='query'){moviePage=0;renderRows();}});
+ const series=renderSeriesLibrary(data,ctx,open,state.seriesFilter??{},state.seriesPage??0);
+ const manager=renderCollectionManager(data,ctx,id=>{filters.elements.collection.value=id;moviePage=0;renderRows();series.selectCollection(id);list.scrollIntoView({block:'nearest'});},!!state.collectionsOpen);
  root.replaceChildren(card('Films toevoegen',add),card('Bibliotheek',filters,list),series.node,card('Collecties',manager),card('Kijkdiensten',renderServiceManager(data,ctx,!!state.servicesOpen)),detail);renderRows();list.scrollTop=oldScroll;root.querySelector('#series-list').scrollTop=state.seriesScroll??0;if(selected)open(selected,state.focusDetail===true);
 }
 function renderFilmDetail(t,ctx,close){
@@ -206,7 +211,8 @@ function renderFilmDetail(t,ctx,close){
 async function seriesAction(ctx,cmd){
  try{await executeSeriesAction(ctx,cmd);ctx.toast('Opgeslagen.','ok');}catch(e){ctx.toast(e.message,'error');}
 }
-function renderSeriesLibrary(data,ctx,open,previous){
+function renderSeriesLibrary(data,ctx,open,previous,initialPage=0){
+ let seriesPage=initialPage;
  const add=form('series-add',[field('Serietitel',h('input',{name:'title',required:true,maxlength:500,autocomplete:'off'}))],'Serie toevoegen',async v=>{
   const duplicate=matchingSeries(ctx.data,v.title).length>0;
   if(duplicate&&!ctx.confirm('Een serie met deze titel bestaat al, mogelijk verwijderd. Toch toevoegen?'))return false;
@@ -228,19 +234,20 @@ function renderSeriesLibrary(data,ctx,open,previous){
   field('Geregistreerd via',select('service',serviceFilterOptions(data),previous.service??'all')),
   h('label',{class:'check'},h('input',{name:'favorite',type:'checkbox',checked:!!previous.favorite}),'Alleen favoriete series'),
   h('label',{class:'check'},h('input',{name:'removed',type:'checkbox',checked:!!previous.removed}),'Verwijderde series'),
-  button('Seriefilters wissen',()=>{filters.reset();for(const k of ['status','priority','rating','genre','year','collection','service'])filters.elements[k].value='all';filters.elements.query.value='';filters.elements.sort.value='title';filters.elements.favorite.checked=false;filters.elements.removed.checked=false;render();},'btn btn-ghost'));
+  button('Seriefilters wissen',()=>{filters.reset();for(const k of ['status','priority','rating','genre','year','collection','service'])filters.elements[k].value='all';filters.elements.query.value='';filters.elements.sort.value='title';filters.elements.favorite.checked=false;filters.elements.removed.checked=false;seriesPage=0;render();},'btn btn-ghost'));
  const facetLabels=new Map(['status','priority','rating','genre','year','collection','service'].map(name=>[name,[...filters.elements[name].options].map(o=>[o.value,o.textContent])]));
  const render=()=>{
-  const v=formValues(filters),d=ctx.data,criteria={...v,favorite:!!v.favorite,removed:!!v.removed},rows=listMedia(d,criteria,'series'),facets=mediaFacets(d,criteria,'series');
+  const v=formValues(filters),d=ctx.data,seriesIndex=seriesProjectionIndex(d),criteria={...v,favorite:!!v.favorite,removed:!!v.removed},rows=listMedia(d,criteria,'series'),facets=mediaFacets(d,criteria,'series');
   for(const [name,labels] of facetLabels)for(const [i,[value,label]] of labels.entries())filters.elements[name].options[i].textContent=label+' ('+(facets[name].get(value)??0)+')';
-  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' series'),...(rows.length?rows.map(t=>{
-   const p=seriesProgress(d,t.id);
+  seriesPage=clampPage(seriesPage,rows.length);list.dataset.page=String(seriesPage);
+  list.replaceChildren(h('p',{class:'hint',role:'status'},rows.length+' series'),...(rows.length?pageRows(rows,seriesPage).map(t=>{
+   const p=seriesIndex.progress(t.id);
    return h('button',{type:'button',class:'film-row',dataset:{seriesId:t.id},onClick:()=>open(t.id)},
     h('span',{class:'film-poster-placeholder','aria-hidden':'true'},'▣'),h('span',{class:'film-row-main'},h('strong',{},t.title),h('span',{class:'hint'},p.conflict?'Historisch conflict':STATUS_LABELS[t.status]+' · '+p.watchedKnown+'/'+p.knownAired+' bekende verschenen afleveringen')),h('span',{class:'film-row-end'},t.favorite?h('span',{'aria-label':'Favoriet'},'★'):null));
-  }):[h('p',{class:'hint'},'Geen series gevonden.')]));
+  }):[h('p',{class:'hint'},'Geen series gevonden.')]),pager(rows.length,seriesPage,n=>{seriesPage=n;render();list.scrollTop=0;list.focus();}));
  };
- filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query')render();});filters.addEventListener('change',e=>{if(e.target.name!=='query')render();});render();
- return {node:card('Series',add,filters,list),selectCollection:id=>{filters.elements.collection.value=id;render();}};
+ filters.addEventListener('submit',e=>e.preventDefault());filters.addEventListener('input',e=>{if(e.target.name==='query'){seriesPage=0;render();}});filters.addEventListener('change',e=>{if(e.target.name!=='query'){seriesPage=0;render();}});render();
+ return {node:card('Series',add,filters,list),selectCollection:id=>{filters.elements.collection.value=id;seriesPage=0;render();}};
 }
 function renderSeriesDetail(t,ctx,close){
  const d=ctx.data,p=seriesProgress(d,t.id),seasons=d.seasons.filter(s=>s.titleId===t.id).sort((a,b)=>a.number-b.number),episodes=seriesEpisodes(d,t.id),day=localDay();

@@ -73,3 +73,5 @@ Fase 6/0.25.0 formeel geaccepteerd op b4622431c39f417dce198b360fa52ee97d50214e, 
 Fase 7/0.27.0 formeel geaccepteerd op 68fb2d9e5a5a83b1d5f4ab8625cd129caf0ab429, [CI #41](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47350504810), 219/219 Node en beide Chromiumstappen. 34/48 volledig technisch en formeel (74% gewogen). Fase 8 parallel geautoriseerd; 0.28.0 eerste UX/contrast/privacykandidaat in CI, geen nieuwe volledige WP geclaimd vóór CI. Fase 5 formeel open, licentiepoort gesloten, fase 9 niet gestart. Geen merge/publicatie.
 
 0.28.0 CI #42: 219/219 Node, browser rood bij keyboardopening na zoekveld. Dubbele queryrender op blur weggenomen; focusasserties aangescherpt. Nieuwe CI open.
+
+0.28.0 WP8.1 formeel geaccepteerd op 757f1c6699a3196c332c003f56123cd350355e36, [CI #43](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47352945870) 219/219 Node en beide Chromiumstappen, 35/48 volledig technisch en formeel (75,5% gewogen). 0.29.0 schaalproef/indexen/paginering/aanvullende privacy kandidaat, CI open. WP8.2–8.4 niet volledig geclaimd. Fase 5 formeel open, licentiepoort gesloten, fase 9 niet gestart. Geen merge/publicatie.

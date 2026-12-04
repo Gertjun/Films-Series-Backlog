@@ -3,7 +3,7 @@
 import {isInstant,isDay,TITLE_STATUSES} from '../data/schema.js';
 import {backlogBreakdownSeries,backlogActivity,viewingObservations} from '../history/projections.js';
 import {serviceLabel} from './services.js';
-import {seriesProgress,seriesEpisodes} from './series.js';
+import {seriesProjectionIndex} from './series.js';
 const DAY=86400000;
 function calendar(zone){
  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -134,18 +134,19 @@ export function dashboardSummary(data,{asOf=new Date().toISOString(),zone='Europ
   if(t.status==='backlog')counts[t.type==='movie'?'movieBacklog':'seriesBacklog']++;
   if(t.status==='inProgress')counts[t.type==='movie'?'movieInProgress':'seriesInProgress']++;
  }
+ const seriesIndex=seriesProjectionIndex(data);
  const titleRef=t=>({id:t.id,title:t.title,type:t.type,priority:t.priority,status:t.status});
- const ongoing=clean.filter(t=>['inProgress','paused'].includes(t.status)).sort((a,b)=>b.priority-a.priority||titleOrder(a,b)).map(t=>{
+ const ongoing=clean.filter(t=>['inProgress','paused'].includes(t.status)).sort((a,b)=>b.priority-a.priority||titleOrder(a,b)) .slice(0,10).map(t=>{
   if(t.type==='movie')return {...titleRef(t),next:null};
-  const progress=seriesProgress(data,t.id,{day}),ep=seriesEpisodes(data,t.id).find(e=>e.id===progress.nextEpisodeId);
+  const progress=seriesIndex.progress(t.id,{day}),ep=seriesIndex.episodes(t.id).find(e=>e.id===progress.nextEpisodeId);
   return {...titleRef(t),next:!progress.conflict&&ep?{season:ep.seasonNumber,episode:ep.number,label:ep.label}:null,catalogComplete:progress.catalogComplete,conflict:progress.conflict};
  });
  const recent=[...active].sort((a,b)=>b.createdAt-a.createdAt||titleOrder(a,b)).slice(0,10).map(t=>({...titleRef(t),createdAt:t.createdAt,conflict:conflicted.has(t.id)}));
  const priorities=clean.filter(t=>t.status==='backlog'&&t.priority>0).sort((a,b)=>b.priority-a.priority||titleOrder(a,b)).slice(0,10).map(titleRef);
  const upcoming=[];
  for(const t of clean.filter(t=>t.type==='series')){
-  const progress=seriesProgress(data,t.id,{day});if(progress.conflict)continue;
-  for(const ep of seriesEpisodes(data,t.id))if(ep.archived!==true&&!ep.seasonArchived&&!ep.special&&ep.releaseDay!==null&&ep.releaseDay>day)upcoming.push({...titleRef(t),episodeId:ep.id,season:ep.seasonNumber,episode:ep.number,releaseDay:ep.releaseDay});
+  const progress=seriesIndex.progress(t.id,{day});if(progress.conflict)continue;
+  for(const ep of seriesIndex.episodes(t.id))if(ep.archived!==true&&!ep.seasonArchived&&!ep.special&&ep.releaseDay!==null&&ep.releaseDay>day)upcoming.push({...titleRef(t),episodeId:ep.id,season:ep.seasonNumber,episode:ep.number,releaseDay:ep.releaseDay});
  }
  upcoming.sort((a,b)=>a.releaseDay.localeCompare(b.releaseDay)||a.title.localeCompare(b.title,'nl')||a.id.localeCompare(b.id)||a.season-b.season||a.episode-b.episode||a.episodeId.localeCompare(b.episodeId));
  return {day,zone,year,counts,viewing:observedTotals(observations),ongoing:ongoing.slice(0,10),recent,priorities,upcoming:upcoming.slice(0,10)};
