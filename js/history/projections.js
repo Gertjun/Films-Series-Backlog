@@ -16,6 +16,24 @@ const statusValue=(e,ci)=>{if(e.kind==='conflictResolved')e=ci.index.get(e.paylo
 const removedValue=e=>e.kind==='titleRemoved'?e.createdAt:null;
 const same=(values)=>values.length>0&&values.every(v=>equal(v,values[0]));
 function titleProjection(events,ci,conflicts){
+ // Fast path only for an explicitly verified, complete linear parent chain
+ // in the supplied cut. No timestamp or UUID order is treated as causal.
+ // Every other shape (including reordered, incomplete or branching input)
+ // keeps the original DAG validation and causal-maxima rules.
+ if(events[0]?.kind==='titleAdded'&&events[0].parentEventIds.length===0){
+  let linear=true,status=events[0],priority=0,removedAt=null;
+  for(let i=1;i<events.length;i++){
+   const e=events[i];
+   if(e.kind==='titleAdded'||e.parentEventIds.length!==1||e.parentEventIds[0]!==events[i-1].id){linear=false;break;}
+   if(e.kind==='statusChanged'||e.kind==='conflictResolved'&&conflicts.get(e.payload.conflictId)?.kind==='status')status=e;
+   if(e.kind==='priorityChanged')priority=e.payload.priority;
+   if(e.kind==='titleRemoved'||e.kind==='titleRestored')removedAt=removedValue(e);
+  }
+  if(linear){
+   const value=statusValue(status,ci);
+   return {valid:TITLE_STATUSES.includes(value),status:value,statuses:[value],statusHeads:[status.id],priority,removedAt};
+  }
+ }
  const adds=events.filter(e=>e.kind==='titleAdded');
  if(adds.length!==1||events.some(e=>e.id!==adds[0].id&&!ci.precedes(adds[0].id,e.id)))return {valid:false};
  const statusEvents=events.filter(e=>['titleAdded','statusChanged'].includes(e.kind)||(e.kind==='conflictResolved'&&conflicts.get(e.payload.conflictId)?.kind==='status'));
@@ -178,12 +196,13 @@ function backlogAtAudited(data,at,ci,conflicts,types,members=null){
 }
 // Preserve the existing public projection shape. Batch cuts share one audit;
 // the type breakdown is based on immutable title identity, never current status.
-export function backlogBreakdownSeries(data,instants){
+function breakdown(data,instants,valid){
  if(!Array.isArray(instants)||instants.some(at=>!isInstant(at)))throw Error('Ongeldig UTC-meetmoment.');
- if(!auditHistory(data).valid)return instants.map(at=>({...unknown(at,'projectionMismatch'),byType:null}));
+ if(!valid)return instants.map(at=>({...unknown(at,'projectionMismatch'),byType:null}));
  const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c])),types=new Map(data.mediaTitles.map(t=>[t.id,t.type]));
  return instants.map(at=>{const p=backlogAtAudited(data,at,ci,conflicts,types);return {...p,byType:p.byType??null};});
 }
+export function backlogBreakdownSeries(data,instants){return breakdown(data,instants,auditHistory(data).valid);}
 export function backlogSeries(data,instants){return backlogBreakdownSeries(data,instants).map(({byType,...p})=>p);}
 export function backlogAt(data,at){return backlogSeries(data,[at])[0];}
 // Gross stock transitions, not differences between monthly closing balances.
@@ -242,10 +261,10 @@ function replayStock(data,start,end,ci,conflicts,types,{initialMembers=null}={})
  for(const type of ['movie','series'])if(opening.byType[type].backlog+flows[type].inflow-flows[type].outflow!==closing.byType[type].backlog)return flowUnknown('projectionMismatch');
  return {coverage:'known',reason:null,byType:flows,entries};
 }
-export function backlogActivity(data,periods,asOf){
+function activity(data,periods,asOf,valid){
  if(!isInstant(asOf)||!Array.isArray(periods)||periods.some(p=>!isInstant(p.start)||!isInstant(p.end)||p.start>p.end||p.end>asOf))throw Error('Ongeldige stroomperiode.');
  const unavailable=reason=>({flows:periods.map(()=>flowUnknown(reason)),age:{coverage:'unknown',reason,rows:null}});
- if(!auditHistory(data).valid)return unavailable('projectionMismatch');
+ if(!valid)return unavailable('projectionMismatch');
  const ci=causalIndex(data.events),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c])),types=new Map(data.mediaTitles.map(t=>[t.id,t.type]));
  const flows=periods.map(({start,end})=>{const {entries,...flow}=replayStock(data,start,end,ci,conflicts,types);return flow;});
  const members=new Set(),stock=backlogAtAudited(data,asOf,ci,conflicts,types,members);
@@ -259,26 +278,27 @@ export function backlogActivity(data,periods,asOf){
  const rows=[...members].sort(compareId).map(id=>({titleId:id,type:types.get(id),enteredAt:replay.entries?.get(id)??null}));
  return {flows,age:{coverage:rows.some(r=>r.enteredAt===null)?'partial':'known',reason:replay.reason,rows}};
 }
+export function backlogActivity(data,periods,asOf){return activity(data,periods,asOf,auditHistory(data).valid);}
 // Calendar date of a precise instant in the chosen analysis zone. A day-only
 // observation remains the recorded calendar day; do not shift by a guessed hour.
 function formatter(zone){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});}
 function instantDay(value,fmt){const p=Object.fromEntries(fmt.formatToParts(new Date(value)).map(x=>[x.type,x.value]));return p.year.padStart(4,'0')+'-'+p.month+'-'+p.day;}
-export function viewingObservations(data,{from,to,zone='Europe/Amsterdam'}){
+function observations(data,{from,to,zone='Europe/Amsterdam'},valid){
  if(!isDay(from)||!isDay(to)||from>to)throw Error('Ongeldige analyseperiode.');
  const fmt=formatter(zone);
- if(!auditHistory(data).valid)return {coverage:'unknown',reason:'projectionMismatch',totals:null,rows:null};
+ if(!valid)return {coverage:'unknown',reason:'projectionMismatch',totals:null,rows:null};
  const duplicateIds=new Set(),otherConflictTitles=new Set(),byId=new Map(data.events.map(e=>[e.id,e]));
  for(const c of data.historyConflicts.filter(c=>c.state==='open')){
   if(c.kind==='duplicateWatch'){for(const id of c.eventIds){const e=byId.get(id);if(e)duplicateIds.add(e.entityId);}}
   else if(c.aggregateId!==null&&c.kind!=='status')otherConflictTitles.add(c.aggregateId);
  }
- const rows=[];
+ const rows=[],zones=new Map(),analysisZone=fmt.resolvedOptions().timeZone;
  const totals={watchCount:0,filmWatches:0,episodeWatches:0,actualMinutes:0,estimatedMinutes:0,unknownDurationCount:0,unknownDateCount:0,ambiguousDateCount:0,excludedConflictCount:0};
  for(const r of data.watchRecords){
   if(r.voided)continue;
   if(r.datePrecision==='unknown'){totals.unknownDateCount++;continue;}
   // Different recorded day zone: a cross-zone day conversion is not unique.
-  if(r.datePrecision==='day'){try{if(formatter(r.timeZone).resolvedOptions().timeZone!==fmt.resolvedOptions().timeZone){totals.ambiguousDateCount++;continue;}}catch{totals.ambiguousDateCount++;continue;}}
+  if(r.datePrecision==='day'){if(!zones.has(r.timeZone)){try{zones.set(r.timeZone,formatter(r.timeZone).resolvedOptions().timeZone);}catch{zones.set(r.timeZone,null);}}if(zones.get(r.timeZone)!==analysisZone){totals.ambiguousDateCount++;continue;}}
   const day=r.datePrecision==='instant'?instantDay(r.effectiveAt,fmt):r.effectiveAt;
   if(day<from||day>to)continue;
   if(duplicateIds.has(r.id)||otherConflictTitles.has(r.titleId)){totals.excludedConflictCount++;continue;}
@@ -291,5 +311,12 @@ export function viewingObservations(data,{from,to,zone='Europe/Amsterdam'}){
  // These are sums of observed, eligible records, never an assertion of complete
  // viewing coverage. Unknown dates may belong to any requested period.
  return {coverage:'observedOnly',reason:null,totals,rows};
+}
+export function viewingObservations(data,period){return observations(data,period,auditHistory(data).valid);}
+// One synchronous, fully audited computation of the annual view. There is
+// deliberately no public trusted/skip-audit flag, retained index or callback.
+export function annualHistory(data,{period,priorPeriod,instants,periods,asOf}){
+ const valid=auditHistory(data).valid;
+ return {view:observations(data,period,valid),stock:breakdown(data,instants,valid),activity:activity(data,periods,asOf,valid),prior:priorPeriod?observations(data,priorPeriod,valid):null};
 }
 export function viewingSummary(data,period){const {rows,...summary}=viewingObservations(data,period);return summary;}

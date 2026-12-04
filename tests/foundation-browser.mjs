@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
-const mime={'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
+const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(!url.pathname.startsWith('/films/')) return res.writeHead(404).end();
@@ -100,7 +100,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.29.0'));
+  assert.ok(names.includes('shell:/films/:0.30.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -670,4 +670,100 @@ try {
   console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);
   console.log('PASS: foundation setup, identity, navigation, theme, lock and offline reopen');
+  // A separate browser context and synthetic vault: actual filled result pages,
+  // both system color schemes, timer expiry independent of the Core idle lock.
+  const scaleContext=await browser.newContext({viewport:{width:390,height:844},colorScheme:'light'});
+  await scaleContext.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  const scale=await scaleContext.newPage(),scaleErrors=[];scale.on('pageerror',e=>scaleErrors.push(e.message));scale.setDefaultTimeout(30000);
+  await scale.clock.install();
+  await scale.goto(origin+'/films/');
+  await scale.locator('#screen-setup').waitFor();
+  await scale.locator('#form-setup-new [name=password]').fill(password);
+  await scale.locator('#form-setup-new [name=confirm]').fill(password);
+  await scale.locator('#form-setup-new [type=submit]').click();
+  await scale.locator('#screen-app').waitFor();
+  const scaleFixture=await scale.evaluate(async()=>{
+    const {performanceFixture}=await import('./tests/performance-fixture.mjs'),v=await import('./js/core/vault.js');
+    const d=performanceFixture('small');await v.setData(d);await v.flush();
+    return {films:d.mediaTitles.filter(t=>t.type==='movie').map(t=>t.id),series:d.mediaTitles.filter(t=>t.type==='series').map(t=>t.id),bytes:new TextEncoder().encode(localStorage.getItem(v.KEYS.vault)).byteLength};
+  });
+  await scale.locator('.app-nav-btn[data-screen=library]').click();
+  for(const [kind,ids,attr,formId] of [['film',scaleFixture.films,'data-film-id','film-filters'],['series',scaleFixture.series,'data-series-id','series-filters']]){
+    const list=scale.locator('#'+kind+'-list'),rows=list.locator('['+attr+']'),rowIds=()=>rows.evaluateAll((els,name)=>els.map(el=>el.getAttribute(name)),attr);
+    assert.equal(await rows.count(),40);const first=await rowIds();
+    assert.match(await list.textContent(),/1–40 van 50/);
+    await list.getByRole('button',{name:'Volgende pagina'}).click();
+    assert.equal(await rows.count(),10);assert.match(await list.textContent(),/41–50 van 50/);
+    assert.deepEqual([...first,...await rowIds()].sort(),[...ids].sort());
+    assert.ok(await list.getByRole('button',{name:'Volgende pagina'}).isDisabled());
+    await rows.first().click();await scale.locator('#film-detail h2').waitFor();
+    assert.ok(await scale.locator('#film-detail h2').evaluate(el=>el===document.activeElement));
+    await scale.getByRole('button',{name:'Detail sluiten',exact:true}).click();
+    assert.ok(await rows.first().evaluate(el=>el===document.activeElement));
+    await scale.locator('.app-nav-btn[data-screen=overview]').click();
+    await scale.locator('.app-nav-btn[data-screen=library]').click();
+    assert.equal(await list.getAttribute('data-page'),'1');assert.equal(await rows.count(),10);
+    await scale.locator('#'+formId+' [name=query]').fill(kind==='film'?'Synthetic movie 00099':'Synthetic series 00049');
+    assert.equal(await list.getAttribute('data-page'),'0');assert.equal(await rows.count(),1);
+    await scale.locator('#'+formId+' [name=query]').fill('');
+    assert.equal(await rows.count(),40);
+  }
+  await scale.locator('.app-nav-btn[data-screen=overview]').click();
+  const theme=scale.getByRole('combobox',{name:'Thema'});
+  await theme.selectOption('');
+  const colors=()=>scale.evaluate(()=>{
+    const el=document.querySelector('#dashboard-metrics .media-summary'),hint=el.querySelector('.hint');
+    const lum=c=>{const rgb=c.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};
+    const bg=getComputedStyle(el).backgroundColor,ratio=c=>{const a=lum(c),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+    return {bg,text:ratio(getComputedStyle(el).color),muted:ratio(getComputedStyle(hint).color),explicit:document.documentElement.hasAttribute('data-pwa-theme')};
+  });
+  const light=await colors();await scale.emulateMedia({colorScheme:'dark'});const dark=await colors();
+  assert.notEqual(light.bg,dark.bg);for(const c of [light,dark]){assert.equal(c.explicit,false);assert.ok(c.text>=4.5&&c.muted>=4.5,JSON.stringify(c));}
+  await scale.locator('.app-nav-btn[data-screen=settings]').click();
+  await scale.locator('#settings-menu [data-page=security]').click();
+  await scale.locator('#auto-lock').selectOption('10');
+  await scale.waitForFunction(async()=>{const v=await import('./js/core/vault.js');return (await v.getDeviceSettings()).autoLockMinutes===10;});
+  await scale.locator('.app-nav-btn[data-screen=overview]').click();
+  const scaleBaseline=await scale.evaluate(async()=>{const v=await import('./js/core/vault.js'),{encodePortable}=await import('./js/data/portability.js');return {text:encodePortable(v.getData()),vault:localStorage.getItem(v.KEYS.vault),device:localStorage.getItem(v.KEYS.device),revision:v.getRevision()};});
+  const csvScale=scale.locator('#csv-data'),jsonScale=scale.locator('#portable-data');
+  await jsonScale.locator('#portable-file').setInputFiles({name:'scale.json',mimeType:'application/json',buffer:Buffer.from(scaleBaseline.text)});
+  await jsonScale.locator('#portable-commit').waitFor();
+  await csvScale.locator('#csv-file').setInputFiles({name:'scale.csv',mimeType:'text/csv',buffer:Buffer.from('Titel;Type\nTimer fixture;film')});
+  await csvScale.locator('#csv-map-title').waitFor();
+  await csvScale.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  await csvScale.locator('#csv-commit').waitFor();
+  await scale.clock.fastForward(240000);
+  assert.equal(await jsonScale.locator('#portable-commit').count(),1);assert.equal(await csvScale.locator('#csv-commit').count(),1);
+  await scale.clock.fastForward(61000);
+  assert.equal(await jsonScale.locator('#portable-commit').count(),0);assert.equal(await csvScale.locator('#csv-commit').count(),0);
+  assert.match(await jsonScale.locator('#portable-status').textContent(),/verlopen/);assert.match(await csvScale.locator('#csv-status').textContent(),/verlopen/);
+  const afterTimer=await scale.evaluate(async()=>{const v=await import('./js/core/vault.js');return {unlocked:v.isUnlocked(),vault:localStorage.getItem(v.KEYS.vault),device:localStorage.getItem(v.KEYS.device),revision:v.getRevision()};});
+  assert.deepEqual(afterTimer,{unlocked:true,vault:scaleBaseline.vault,device:scaleBaseline.device,revision:scaleBaseline.revision});
+  assert.deepEqual(scaleErrors,[]);
+  console.log('PASS: encrypted filled library, both pages with complete UUID coverage, focus/filters/page retention, system contrast and simulated five-minute expiry',JSON.stringify({scaleFixtureBytes:scaleFixture.bytes,light,dark}));
+  await scaleContext.close();
+
+  // Isolated browser storage: characterize actual full encrypted normal fixture
+  // on the pinned legacy backend, not a mock capacity or remote API claim.
+  const quotaContext=await browser.newContext();
+  await quotaContext.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  const quotaPage=await quotaContext.newPage();await quotaPage.goto(origin+'/films/');
+  const quota=await quotaPage.evaluate(async()=>{
+    const {performanceFixture}=await import('./tests/performance-fixture.mjs'),{createVault}=await import('./js/core/vault-factory.js'),{APP}=await import('./js/config.js'),{encryptJSON,decryptJSON}=await import('./js/core/crypto.js');
+    const v=createVault({storagePrefix:'films-scale-quota-fixture',kdfIterations:APP.kdfIterations,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});
+    const small=performanceFixture('small'),normal=performanceFixture('normal');
+    await v.create('Synthetic quota password 42',small);await v.flush();
+    const previous=localStorage.getItem(v.KEYS.vault),revision=v.getPersistedRevision(),env=v.getEnvelope();
+    const candidate={...env,payload:await encryptJSON(normal,v.getDataKey())};
+    const bytes=new TextEncoder().encode(JSON.stringify(candidate)).byteLength;
+    let rejected=false;try{await v.setData(normal);await v.flush();}catch(e){rejected=true;}
+    const state=v.getStorageStatus(),unchanged=localStorage.getItem(v.KEYS.vault)===previous;
+    const readable=JSON.stringify(await decryptJSON(JSON.parse(previous).payload,v.getDataKey()))===JSON.stringify(small);
+    // No reset or retry of the failed candidate; disposable browser context.
+    return {bytes,previousBytes:new TextEncoder().encode(previous).byteLength,rejected,unchanged,readable,pending:state.pending,lastError:state.lastError,persistedUnchanged:v.getPersistedRevision()===revision};
+  });
+  assert.equal(quota.rejected,true);assert.equal(quota.unchanged,true);assert.equal(quota.readable,true);assert.equal(quota.pending,true);assert.equal(quota.persistedUnchanged,true);
+  assert.match(quota.lastError?.message??'',/opslag.*vol/i);
+  console.log('CAPACITY LIMIT: legacy localStorage rejected the normal encrypted fixture; previous durable envelope intact, pending remains',JSON.stringify(quota));
+  await quotaContext.close();
 } finally {await browser?.close();await new Promise(r=>server.close(r));}

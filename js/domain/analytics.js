@@ -1,7 +1,7 @@
 // Read-only analytics. No data migration, writes, inferred viewing dates or
 // retrospective genre labels. Historical stock and observed viewing differ.
 import {isInstant,isDay,TITLE_STATUSES} from '../data/schema.js';
-import {backlogBreakdownSeries,backlogActivity,viewingObservations} from '../history/projections.js';
+import {annualHistory,viewingObservations} from '../history/projections.js';
 import {serviceLabel} from './services.js';
 import {seriesProjectionIndex} from './series.js';
 const DAY=86400000;
@@ -51,9 +51,8 @@ export function analyzeYear(data,{year,asOf=new Date().toISOString(),zone='Europ
   const cut=partial?asOf:new Date(Date.parse(calendarBoundary(nextMonth(year,m),zone))-1).toISOString();
   months.push({month:start.slice(0,7),from:start,to:partial?today:end,partial,at:cut,viewing:null,backlog:null});
  }
- const view=viewingObservations(data,{from,to,zone});
- const stock=backlogBreakdownSeries(data,months.map(m=>m.at));
- const activity=backlogActivity(data,months.map(m=>({start:m.from==='0001-01-01'?'0001-01-03T00:00:00.000Z':new Date(Date.parse(calendarBoundary(m.from,zone))-1).toISOString(),end:m.at})),months.at(-1).at);
+ const priorPeriod=comparisonPeriod(year,to,zone);
+ const {view,stock,activity,prior}=annualHistory(data,{period:{from,to,zone},priorPeriod,instants:months.map(m=>m.at),periods:months.map(m=>({start:m.from==='0001-01-01'?'0001-01-03T00:00:00.000Z':new Date(Date.parse(calendarBoundary(m.from,zone))-1).toISOString(),end:m.at})),asOf:months.at(-1).at});
  if(from==='0001-01-01')activity.flows[0]={coverage:'unknown',reason:'calendarBoundary',byType:null};
  for(let i=0;i<months.length;i++){months[i].backlog=stock[i];months[i].flow=activity.flows[i];}
  if(!view.totals)return {year,from,to,zone,asOf,coverage:view.coverage,totals:null,months,groups:null,inventory:null,ratings:null,backlogAge:null,roundRatings:null,behavior:null,comparison:null};
@@ -90,7 +89,7 @@ export function analyzeYear(data,{year,asOf=new Date().toISOString(),zone='Europ
  const ratings=ratingSummary(active.map(t=>currentRatings.get(t.id)??null));
  const activeIds=new Set(active.map(t=>t.id)),roundScores=new Map(data.ratings.filter(r=>r.cycleId!==null).map(r=>[r.cycleId,r.score]));
  const roundRatings=ratingSummary(data.watchCycles.filter(c=>activeIds.has(c.titleId)).map(c=>roundScores.get(c.id)??null));
- const comparison=compareViewing(data,year,to,zone,view);
+ const comparison=priorPeriod?{current:{from,to,totals:observedTotals(view)},previous:{from:priorPeriod.from,to:priorPeriod.to,totals:observedTotals(prior)}}:null;
  return {year,from,to,zone,asOf,coverage:'observedOnly',totals,months,groups:{services:rows(services),genres:rows(genres),series:rows(series),seasons:rows(seasons),cycles:rows(cycles)},inventory,ratings,backlogAge,roundRatings,behavior,comparison};
 }
 
@@ -106,16 +105,14 @@ function observedTotals(view){
  for(const {record:r} of view.rows)add(t,r);
  return t;
 }
-function compareViewing(data,year,to,zone,selected){
+function comparisonPeriod(year,to,zone){
  if(year===1)return null;
  const otherYear=String(year-1).padStart(4,'0'),from=otherYear+'-01-01';
  // Leap day has no exact prior-year counterpart. Use Feb 28 and disclose
  // the different endpoint; never extend to March 1 or fabricate a day.
  let otherTo=otherYear+to.slice(4);
  if(!isDay(otherTo))otherTo=otherYear+'-02-28';
- const prior=viewingObservations(data,{from,to:otherTo,zone});
- const current=observedTotals(selected),previous=observedTotals(prior);
- return {current:{from:monthStart(year,1),to,totals:current},previous:{from,to:otherTo,totals:previous}};
+ return {from,to:otherTo,zone};
 }
 const titleOrder=(a,b)=>a.title.localeCompare(b.title,'nl')||a.id.localeCompare(b.id);
 // A lightweight current dashboard deliberately does not replay annual stock

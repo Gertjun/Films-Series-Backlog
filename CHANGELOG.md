@@ -1,4 +1,7 @@
 # Changelog
+## 0.30.0 – ontwikkelkandidaat (niet gepubliceerd)
+- CI #44 performancejob rood; analyseprojectie met één volledige audit per synchrone batch, bewezen lineaire parentketen fast path met DAG-fallback, lokale tijdzonecache. Nieuwe vergelijking, browserproeven gevulde bibliotheek, systeemthema, virtuele importtimer en echte legacy-quota-karakterisering. Centrale opslagafhankelijkheid D33; geen Corewijziging of capaciteitacceptatie.
+
 ## 0.29.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Verse causale indexen bij samenvoeging, catalogus en duplicaatdetectie; scoped seriesprojecties, volledige facets zonder overbodige sortering, paginering 40 titels. Vergelijkende synthetische schaalproef op exacte 0.27.0 en kandidaat; aanvullende CSV/metadata-privacy- en meetpuntbrowserproef. Geen wijziging Core, schema of licentiepoort; onafhankelijke CI vereist.
 
