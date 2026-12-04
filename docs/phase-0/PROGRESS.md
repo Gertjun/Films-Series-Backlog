@@ -5,3 +5,5 @@ D11 geaccepteerd; PWA-Core D28 v1.7.0 gepubliceerd en immutable; appkandidaat 0.
 Core-integratie v0.2.0 onafhankelijk groen (24/24). WP2.1/2.2 implementatiekandidaat v0.3.0, schema en identiteit; nieuwe CI open. Fase 2 nog niet geaccepteerd.
 
 WP2.1/2.2 technisch groen 57/57; WP2.3 kandidaat v0.4.0, CI open. 11/48 technisch, 9/48 formeel, 16% gewogen formeel. Geen fase-2-acceptatie.
+
+WP2.3 technisch groen 66/66. WP2.4 kandidaat 0.5.0; CI open. 12/48 technisch, 9/48 formeel, 16% gewogen formeel.

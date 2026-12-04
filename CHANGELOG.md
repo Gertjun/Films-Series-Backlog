@@ -1,4 +1,7 @@
 # Changelog
+## 0.5.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Deterministische event- en recordvereniging, causale veldkeuze, expliciet statusconflict en resolutie, signalering van concurrerende mogelijk dubbele kijkregistraties. Onverenigbare data fail-closed; afwijkend restore blijft geblokkeerd.
+
 ## 0.4.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Gecontroleerde domeincommando's en append-only events, correctie/intrekking, onafhankelijke kijkrondes, datumprecisie, Core-contextadapter en opslagretryproeven. Reconciliatie van divergente snapshots nog geblokkeerd.
 

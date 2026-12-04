@@ -1,7 +1,8 @@
 // Compatibility entry point: legacy empty foundation -> domain schema 1.
-// Divergent domain snapshots are intentionally rejected until WP2.4/2.6.
+// Safe deterministic domain union; restore of divergent states stays gated until WP2.6.
 import {APP_ID,SCHEMA,COLLECTIONS,emptyDomain} from './schema.js';
 import {isFoundation,validatePayload} from './validation.js';
+import {mergeDomain,ReconciliationConflict} from './reconciliation.js';
 export {APP_ID,SCHEMA,validatePayload};
 export const initialData=emptyDomain;
 function requireValid(d){if(!validatePayload(d))throw new Error('Ongeldige applicatiekluis.');}
@@ -14,11 +15,16 @@ function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x
 function appOnly(d){const x=migrate(d);delete x.__pwaSync;for(const k of COLLECTIONS)x[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return x;}
 export function merge(local,remote){
  const a=appOnly(local),b=appOnly(remote);
- if(JSON.stringify(canonical(a))!==JSON.stringify(canonical(b)))throw new Error('Verschillende domeinversies: veilige reconciliatie nog niet beschikbaar.');
- return canonical(a);
+ if(JSON.stringify(canonical(a))===JSON.stringify(canonical(b)))return canonical(a);
+ return mergeDomain(a,b);
 }
 export function reconcilePayload(current,incoming,{operation}){
  if(!['restore','download','force'].includes(operation))throw new Error('Onbekende hersteloperatie.');
+ if(operation==='restore'){
+  const a=appOnly(current),b=appOnly(incoming);
+  if(JSON.stringify(canonical(a))!==JSON.stringify(canonical(b)))throw new ReconciliationConflict('restorePolicyPending');
+  return canonical(a);
+ }
  return merge(current,incoming);
 }
 export function getMutationTimestamp(data){

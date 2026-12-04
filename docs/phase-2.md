@@ -33,3 +33,7 @@ Officiële Core-integratie op c092bfae6d182ba90f1a2e2522fe72ee1019a195, [CI 4728
 
 ## WP2.3 – domeinmutaties
 WP2.1/2.2 technische tussenmijlpaal [CI 47285750172](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47285750172), 57/57. WP2.3 kandidaat v0.4.0, [mutatiecontract](phase-2-mutations.md), nieuwe CI vereist. WP2.4–2.6 blijven open; geen UI-mutatieroute in deze bundel.
+
+
+## WP2.4 – causale synchronisatie
+WP2.3 technisch groen [CI 47286365281](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47286365281), 66/66. WP2.4 kandidaat 0.5.0; [contract](phase-2-reconciliation.md). Nieuwe CI vereist. Divergente restore blijft bewust geblokkeerd tot WP2.6; geen privacyverwijdering of projectieacceptatie.

@@ -88,7 +88,7 @@ export function validateDomain(data){
   if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
   if(k==='ratingChanged'){const r=I.ratings.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;}
   if(global&&!has(I.historyCheckpoints,p.checkpointId))return false;
-  if(k==='conflictResolved'&&(e.entityId!==p.conflictId||I.historyConflicts.get(p.conflictId)?.aggregateId!==e.aggregateId||!has(I.events,p.chosenEventId)))return false;
+  if(k==='conflictResolved'){const c=I.historyConflicts.get(p.conflictId),chosen=I.events.get(p.chosenEventId);if(e.entityId!==p.conflictId||c?.aggregateId!==e.aggregateId||c.state!=='resolved'||c.resolutionEventId!==e.id||!c.eventIds.includes(p.chosenEventId)||chosen?.aggregateId!==e.aggregateId||(c.kind==='status'&&!one(chosen.kind,['titleAdded','statusChanged'])))return false;}
   indegree.set(e.id,e.parentEventIds.length);
   for(const parent of e.parentEventIds){if(!has(I.events,parent))return false;if(!children.has(parent))children.set(parent,[]);children.get(parent).push(e.id);}
  }

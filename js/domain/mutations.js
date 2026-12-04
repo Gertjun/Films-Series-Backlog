@@ -2,6 +2,7 @@
 // Existing events are never edited; no clock-based causal ordering.
 import {COLLECTIONS,isTimestamp,isInstant,newIdentity} from '../data/schema.js';
 import {migrate,validatePayload} from '../data/foundation.js';
+import {causalIndex} from '../history/causality.js';
 const reject=()=>{throw new Error('Ongeldige of niet toegestane domeinmutatie.');};
 const keys=(x,required,optional=[])=>x&&Object.getPrototypeOf(x)===Object.prototype&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
 function check(x,required,optional=[]){if(!keys(x,required,optional))reject();}
@@ -21,7 +22,8 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
  const identity=()=>{const r=makeIdentity(now);if(!r||r.createdAt!==now||r.updatedAt!==now||existing.has(r.id))reject();existing.add(r.id);return {...r};};
  const add=(list,fields)=>{const r={...identity(),...fields};d[list].push(r);return r;};
  const get=(list,id)=>{const r=d[list].find(x=>x.id===id);if(!r)reject();return r;};
- const title=id=>{const r=get('mediaTitles',id);if(r.removedAt!==null)reject();return r;};
+ const assertUnconflicted=id=>{if(d.historyConflicts.some(c=>c.aggregateId===id&&c.state==='open'))throw Error('Los eerst het historische conflict op.');};
+ const title=id=>{const r=get('mediaTitles',id);if(r.removedAt!==null)reject();assertUnconflicted(id);return r;};
  const touch=r=>{r.updatedAt=Math.max(now,r.updatedAt);};
  const emit=(kind,aggregateId,entityId,watchCycleId=null,payload={},effective={})=>add('events',{eventVersion:1,kind,aggregateId,entityId,watchCycleId,parentEventIds:heads(d.events,aggregateId),recordedAt:new Date(now).toISOString(),...date(effective),source:'manual',payload});
  const atNow={effectiveAt:new Date(now).toISOString(),datePrecision:'instant',timeZone:null};
@@ -38,7 +40,7 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   emit(field==='status'?'statusChanged':'priorityChanged',r.id,r.id,null,{[field]:r[field]},atNow);break;
  }
  case 'removeTitle':case 'restoreTitle':{
-  check(c,['type','titleId']);const r=get('mediaTitles',c.titleId);entityId=r.id;const remove=c.type==='removeTitle';
+  check(c,['type','titleId']);const r=get('mediaTitles',c.titleId);entityId=r.id;assertUnconflicted(r.id);const remove=c.type==='removeTitle';
   if(remove===(r.removedAt!==null)){changed=false;break;}r.removedAt=remove?now:null;touch(r);emit(remove?'titleRemoved':'titleRestored',r.id,r.id,null,{},atNow);break;
  }
  case 'addSeason':{
@@ -89,6 +91,19 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   if(r&&r.score===c.score){entityId=r.id;changed=false;break;}
   if(r){r.score=c.score;touch(r);}else r=add('ratings',{titleId:t.id,cycleId,score:c.score});
   entityId=r.id;emit('ratingChanged',t.id,r.id,cycleId,{score:r.score},atNow);break;
+ }
+ case 'resolveStatusConflict':{
+  check(c,['type','conflictId','chosenEventId']);const conflict=get('historyConflicts',c.conflictId);
+  if(conflict.kind!=='status'||conflict.state!=='open'||!conflict.eventIds.includes(c.chosenEventId))reject();
+  if(d.historyConflicts.some(x=>x.id!==conflict.id&&x.aggregateId===conflict.aggregateId&&x.kind==='status'&&x.state==='open'))reject();
+  const t=get('mediaTitles',conflict.aggregateId),chosen=get('events',c.chosenEventId);
+  const ci=causalIndex(d.events),currentHeads=heads(d.events,t.id);
+  if(!conflict.eventIds.every(id=>currentHeads.some(h=>h===id||ci.precedes(id,h))))reject();
+  // Only original status changes or initial title status are eligible.
+  if(chosen.kind!=='statusChanged'&&chosen.kind!=='titleAdded')reject();
+  t.status=chosen.kind==='titleAdded'?'backlog':chosen.payload.status;touch(t);
+  const event=emit('conflictResolved',t.id,conflict.id,null,{conflictId:conflict.id,chosenEventId:chosen.id},atNow);
+  conflict.state='resolved';conflict.resolutionEventId=event.id;touch(conflict);entityId=conflict.id;break;
  }
  case 'addService':{
   check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription});entityId=r.id;break;
