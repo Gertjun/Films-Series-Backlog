@@ -1,4 +1,7 @@
 # Changelog
+## 0.26.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Fase 6 geaccepteerd; fase 7 parallel gestart. Persoonlijke versiegebonden leesbare JSON-export, strikte lokale bestandsvalidatie en historiebehoudend importvoorbeeld met collectieaantallen, mogelijke dubbelnamen/conflicten, sessie-/snapshotbinding en atomaire Core-update. Geen provider-, credential- of syncmetadata in export; versleutelde back-up afzonderlijk. CSV volgt. Onafhankelijke CI vereist.
+
 ## 0.25.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Causale bruto backlogstromen, ononderbroken backlogleeftijd, unieke kijkdagen/titels/afleveringen/rondes en weekdagen, actuele rondescores, jaarvergelijking over gelijke kalenderperiode. Actueel dashboard met prioriteiten, verder kijken en bekende komende afleveringen; read-only geschiedenis met datumprecisie, correcties/intrekking/conflict, navigatie naar bestaande details. Geen datawrites of externe provider. Onafhankelijke CI vereist.
 

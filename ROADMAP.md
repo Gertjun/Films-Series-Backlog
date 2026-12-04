@@ -3,4 +3,4 @@ Het gezaghebbende [ontwikkelprogramma](docs/phase-0/DEVELOPMENT-PLAN.md) bevat 4
 
 Fase 0–4 formeel geaccepteerd; fase 5 D17 geaccepteerd, synthetische adapter 0.20.0 geaccepteerd; 0.21.0 Core 1.10.0-integratie geaccepteerd; 0.22.0 handmatige kijkdiensten geaccepteerd; 0.23.0 fictieve metadataweergave geaccepteerd; fase 5 formeel open, licentieafhankelijk werk tijdelijk uitgesteld; live providerpoort gesloten. [Fase-5-contract, licentie- en Core-poort](docs/phase-5.md).
 
-Fase 6 parallel geautoriseerd. [Analysecontract en acceptatiematrix](docs/phase-6.md). 0.24.0/WP6.1 geaccepteerd; 0.25.0 resterende fase-6-functionaliteit, historische stromen/leeftijd, kijkgedrag/rondescores, jaarvergelijking, dashboard en geschiedenis in CI. Faseacceptatie en fysieke/schaalproeven open. Fase 7 niet gestart.
+Fase 6 parallel geautoriseerd. [Analysecontract en acceptatiematrix](docs/phase-6.md). 0.24.0/WP6.1 geaccepteerd; 0.25.0 fase 6 formeel geaccepteerd; fysieke/schaalproeven open. Fase 7 parallel geautoriseerd. [Portabiliteitscontract](docs/phase-7.md); 0.26.0 JSON en transactief importvoorbeeld in CI. CSV en integrale portabiliteitsacceptatie open. Fase 8 niet gestart.
