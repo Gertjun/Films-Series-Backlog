@@ -1,4 +1,7 @@
 # Changelog
+## 0.8.0 – ontwikkelkandidaat (niet gepubliceerd)
+- D12 geregistreerd; gecontroleerde historiebehoudende herstelberekening met behoud van identiteiten en immutable events/checkpoints, bewijs via geïsoleerde Core-kluizen en karakterisatie van credential-rollback. Live afwijkend herstel nog geblokkeerd; afzonderlijke Core-beoordeling vereist.
+
 ## 0.7.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Verplichte historie-audit aan de echte Core-kluisgrens, checkpointbewijs, herberekende dubbele kijkconflicten, causale rondecontrole en integrale herstel-/syncproeven. Afwijkend restore blijft geweigerd totdat herstelbetekenis expliciet is vastgesteld.
 

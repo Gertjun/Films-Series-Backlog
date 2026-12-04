@@ -45,3 +45,7 @@ WP2.4 technisch groen [CI 47287007858](https://github.com/Gertjun/Films-Series-B
 
 ## WP2.6a – integrale veiligheidsgrens
 WP2.5 technisch groen [CI 47288493872](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47288493872), 90/90. Kandidaat 0.7.0 maakt historie-audit verplicht in de werkelijke APP-validator; structurele fixtures blijven afzonderlijk. Checkpoint-event bindt coverage/reason; ontwikkelingsevents zonder deze velden worden fail-closed geweigerd, geen productiekluis bestaat. Zie [herstelpoort](phase-2-recovery.md). WP2.6 nog open: herstelbetekenis en privacy-/tombstonebeleid vragen expliciete uitwerking. Nieuwe CI vereist.
+
+
+## WP2.6b – D12 en herstelberekening
+WP2.6a groen [CI 47290053975](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47290053975), 100/100. D12 geaccepteerd, v0.8.0 tussenkandidaat; herstelberekening en geïsoleerde versleutelde tests. [Core-beoordeling](phase-2-core-restore-assessment.md) open; live herstel niet geactiveerd. Geen fase-2-acceptatie.
