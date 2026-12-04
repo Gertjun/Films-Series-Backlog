@@ -71,7 +71,7 @@ test('detail and episode projections retain unknowns, reject identity and hierar
 });
 test('movie versus series and remakes remain suggestions; no personal UUID or history writes',()=>{
  const results=normalizeSearch('movie',{page:1,total_pages:1,results:[movie,{...movie,id:102,release_date:'1990-01-01'}]},1).results;
- const data=applyFilmAction(initialData(),{type:'addFilm',title:'Synthetic film'}).data;
+ const data=applyFilmAction(initialData(),{type:'addMovie',title:'Synthetic film'}).data;
  const snapshot=structuredClone(data),title={...data.mediaTitles[0],releaseYear:2020};
  const suggestions=matchCandidates(title,[...results,...normalizeSearch('series',{page:1,total_pages:1,results:[tv]},1).results]);
  assert.equal(suggestions.length,2);assert.equal(suggestions[0].reason,'titleAndYear');assert.equal(suggestions[1].yearConflict,true);
@@ -182,4 +182,33 @@ test('request timeout aborts transport and does not cache a late response',async
   t.mock.timers.tick(10000);await settled;
   assert.equal(x.calls[0].init.signal.aborted,true);assert.equal(x.adapter.getStatus().cacheEntries,0);
  }finally{x.adapter.close();t.mock.timers.reset();}
+});
+
+test('cache purge cancels in-flight requests and late responses cannot refill it',async()=>{
+ let release;
+ const x=fixture(async()=>new Promise(r=>{release=r;}));
+ try{
+  const result=x.adapter.details('movie',101),settled=assert.rejects(result,code('aborted'));
+  await Promise.resolve();await Promise.resolve();
+  x.adapter.clearCache();release?.(json(movie));
+  await settled;assert.equal(x.adapter.getStatus().cacheEntries,0);assert.equal(x.adapter.getStatus().closed,false);
+  assert.equal(x.calls[0].init.signal.aborted,true);
+ }finally{x.adapter.close();}
+});
+test('body stream byte limit aborts oversized response without reading the whole body',async()=>{
+ let pulled=0,cancelled=false;
+ const x=fixture(async()=>new Response(new ReadableStream({
+  pull(controller){pulled++;controller.enqueue(new Uint8Array(1024*1024));if(pulled===10)controller.close();},
+  cancel(){cancelled=true;}
+ }),{headers:{'Content-Type':'application/json'}}));
+ try{
+  await assert.rejects(x.adapter.details('movie',101),code('invalid'));
+  assert.ok(pulled<10);assert.ok(cancelled);assert.equal(x.adapter.getStatus().cacheEntries,0);
+ }finally{x.adapter.close();}
+});
+test('malformed UTF-8 response fails closed and time reversal invalidates cache',async()=>{
+ const x=fixture(async()=>new Response(new Uint8Array([0xc3,0x28]),{headers:{'Content-Type':'application/json'}}));
+ try{await assert.rejects(x.adapter.details('movie',101),code('invalid'));}finally{x.adapter.close();}
+ const y=fixture(async()=>json(movie));
+ try{await y.adapter.details('movie',101);y.offline();y.tick(-1000);await assert.rejects(y.adapter.details('movie',101),code('network'));assert.equal(y.adapter.getStatus().cacheEntries,0);}finally{y.adapter.close();}
 });

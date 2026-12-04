@@ -31,19 +31,43 @@ function abortRace(signal,job){
   Promise.resolve().then(()=>{if(signal.aborted)throw error('aborted');return job();}).then(resolve,reject).finally(()=>signal.removeEventListener('abort',stopped));
  });
 }
+// Count decoded body bytes as chunks arrive. Do not retain oversized or
+// invalid UTF-8 responses and do not wait indefinitely for cancel().
+async function boundedBody(response,signal){
+ if(typeof response.body?.getReader!=='function')throw error('invalid');
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let bytes=0,body='',done=false;
+ const cancel=()=>{try{Promise.resolve(reader.cancel()).catch(()=>{});}catch{}};
+ signal.addEventListener('abort',cancel,{once:true});
+ try{
+  while(true){
+   if(signal.aborted)throw error('aborted');
+   const part=await reader.read();
+   if(signal.aborted)throw error('aborted');
+   if(part.done){done=true;return body+decoder.decode();}
+   if(!(part.value instanceof Uint8Array))throw error('invalid');
+   bytes+=part.value.byteLength;if(bytes>MAX_BODY)throw error('invalid');
+   body+=decoder.decode(part.value,{stream:true});
+  }
+ }catch(e){if(e instanceof ProviderError)throw e;throw error('invalid');}
+ finally{signal.removeEventListener('abort',cancel);if(!done)cancel();try{reader.releaseLock();}catch{}}
+}
 export function createSyntheticTmdbAdapter({transport,signal,token,locale='nl-NL',region='NL',now=Date.now,online=()=>true}={}){
  if(typeof transport!=='function'||!signal||typeof signal.addEventListener!=='function'||typeof token!=='string'||!/^synthetic-[A-Za-z0-9_-]{1,100}$/.test(token))throw error('disabled');
  languageCode(locale);regionCode(region);
  const cache=new Map(),inflight=new Map(),jobs=[],controllers=new Set();
  let cacheBytes=0,active=0,starts=[],timer=null,blockedUntil=0,secret=token,closed=false;
  const check=()=>{if(closed||signal.aborted)throw error('aborted');};
- const clearCache=()=>{cache.clear();cacheBytes=0;};
- const remove=k=>{const x=cache.get(k);if(x){cacheBytes-=x.bytes;cache.delete(k);}};
- const sweep=()=>{for(const [k,x] of cache)if(x.until<=now())remove(k);};
- function close(){
-  if(closed)return;closed=true;secret=null;clearCache();inflight.clear();
+ function clearCache(){
+  cache.clear();cacheBytes=0;inflight.clear();
   if(timer!==null){clearTimeout(timer);timer=null;}
-  for(const c of controllers)c.abort();for(const job of jobs.splice(0))job.reject(error('aborted'));
+  for(const c of controllers)c.abort();
+  for(const job of jobs.splice(0))job.reject(error('aborted'));
+ }
+ const remove=k=>{const x=cache.get(k);if(x){cacheBytes-=x.bytes;cache.delete(k);}};
+ const sweep=()=>{for(const [k,x] of cache)if(x.until<=now()||now()<x.value.fetchedAt)remove(k);};
+ function close(){
+  if(closed)return;closed=true;secret=null;clearCache();
   signal.removeEventListener('abort',close);
  }
  signal.addEventListener('abort',close,{once:true});if(signal.aborted)close();
@@ -62,9 +86,7 @@ export function createSyntheticTmdbAdapter({transport,signal,token,locale='nl-NL
     const type=response.headers?.get?.('Content-Type')??'';
     const length=response.headers?.get?.('Content-Length');
     if(!/^application\/json(?:\s*;|$)/i.test(type)||length!==null&&length!==undefined&&(!/^\d+$/.test(length)||Number(length)>MAX_BODY))throw error('invalid');
-    if(typeof response.text!=='function')throw error('invalid');
-    const body=await response.text();check();if(controller.signal.aborted)throw error('aborted');
-    if(typeof body!=='string'||new TextEncoder().encode(body).length>MAX_BODY)throw error('invalid');
+    const body=await boundedBody(response,controller.signal);check();if(controller.signal.aborted)throw error('aborted');
     let raw;try{raw=JSON.parse(body);}catch{throw error('invalid');}
     const value=job.normalize(raw),fetchedAt=now();
     return {value,source:'tmdb',fetchedAt,locale,region:job.region,synthetic:true};
@@ -76,7 +98,7 @@ export function createSyntheticTmdbAdapter({transport,signal,token,locale='nl-NL
     cache.set(job.key,{value:structuredClone(result),until:now()+job.ttl,bytes});cacheBytes+=bytes;
    }
    return result;
-  }catch(e){if(closed||signal.aborted)throw error('aborted');if(timedOut)throw error('timeout');if(e instanceof ProviderError)throw e;throw error('network');}
+  }catch(e){if(closed||signal.aborted)throw error('aborted');if(timedOut)throw error('timeout');if(controller.signal.aborted)throw error('aborted');if(e instanceof ProviderError)throw e;throw error('network');}
   finally{clearTimeout(timeout);controllers.delete(controller);}
  }
  function pump(){
