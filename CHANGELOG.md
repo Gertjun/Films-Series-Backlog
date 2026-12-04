@@ -1,4 +1,7 @@
 # Changelog
+## 0.36.0 – ontwikkelkandidaat (niet gepubliceerd)
+- CI #51 233/233 Node, beide Chromiumstappen, zeven validated markergevallen groen, 18/21 schaalproeven. Auditlokale index voor cyclusevents en checkpointevidence, hergebruik reeds gefilterde watchevents; alle structurele/causale regels behouden, geen cache tussen audits. Negatieve synthetische karakterisering no-validator pre-GET write en geïnjecteerde same-SHA dirty upload, geen positieve legacyacceptatie. Nieuwe CI vereist, geen Core/schema/providerwijziging.
+
 ## 0.35.0 – ontwikkelkandidaat (niet gepubliceerd)
 - CI #49 functionele job 230/230 Node en beide Chromiumstappen, 18/21 schaalproeven. Bestaande persoonlijke JSON-limieten (16 MiB, 20.000 records inclusief events) blijven gelijk; getypeerde capaciteitsfouten en duidelijke Nederlandse melding, geen gedeeltelijke export, grensproef 20.000/20.001. Centrale multipart ontwerp-PR #84 geautoriseerd, geen implementatie. Geen Core-, schema-, provider- of criteriumwijziging; nieuwe CI vereist.
 

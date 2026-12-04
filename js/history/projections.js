@@ -59,7 +59,12 @@ export function auditHistory(data){
  if(!validatePayload(data)||data.stage!=='domain')return {valid:false,issues:[{code:'schema',id:null}]};
  const issues=[],bad=(code,id)=>issues.push({code,id}),ci=causalIndex(data.events),byAggregate=group(data.events,e=>e.aggregateId),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
  const conflictsByAggregate=group(data.historyConflicts,c=>c.aggregateId),watchById=new Map(data.watchRecords.map(r=>[r.id,r]));
+ // Indices belong only to this synchronous audit, after full structural validation.
+ // Preserve original event order, all candidates and the causal checks below.
+ const cycleEvidence=new Map(),checkpointEvidence=new Map();
+ const cycleEventsFor=id=>{if(!cycleEvidence.has(id))cycleEvidence.set(id,(byEntity.get(id)??[]).filter(e=>cycleKinds.includes(e.kind)));return cycleEvidence.get(id);};
  for(const e of data.events){
+  if(e.kind==='historyCheckpointCreated'||e.kind==='dataImported'){const id=e.payload.checkpointId;if(!checkpointEvidence.has(id))checkpointEvidence.set(id,[]);checkpointEvidence.get(id).push(e);}
   if(e.parentEventIds.some(id=>ci.index.get(id)?.aggregateId!==e.aggregateId))bad('crossAggregateParent',e.id);
   if(e.kind==='seriesCatalogConfirmed'){
    const cat=catalogAt(data.events,e.aggregateId,ci,e.id);
@@ -115,17 +120,17 @@ export function auditHistory(data){
  }
  for(const r of data.watchRecords){
   const events=(byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind));
-  const recorded=events.find(e=>e.kind==='watchRecorded'),cycleEvents=(byEntity.get(r.cycleId)??[]).filter(e=>cycleKinds.includes(e.kind));
+  const recorded=events.find(e=>e.kind==='watchRecorded'),cycleEvents=cycleEventsFor(r.cycleId);
   const started=cycleEvents.find(e=>e.kind==='watchCycleStarted');
   const episodeOrigin=(byEntity.get(r.episodeId)??[]).find(e=>e.kind==='episodeAdded');
   if(episodeOrigin&&(!recorded||!ci.precedes(episodeOrigin.id,recorded.id)))bad('watchEpisodeCausality',r.id);
   const before=recorded?ci.maxima(cycleEvents.filter(e=>ci.precedes(e.id,recorded.id))):[];
   if(!recorded||!started||!ci.precedes(started.id,recorded.id)||before.length!==1||!['watchCycleStarted','watchCycleReopened'].includes(before[0].kind))bad('watchCycleEvidence',r.id);
-  const p=watchProjection((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)),ci);
+  const p=watchProjection(events,ci);
   if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);
  }
  for(const r of data.watchCycles){
-  const p=cycleProjection((byEntity.get(r.id)??[]).filter(e=>cycleKinds.includes(e.kind)),ci);
+  const p=cycleProjection(cycleEventsFor(r.id),ci);
   if(!p||!equal(p,pick(r,['status','startedAt','completedAt'])))bad('cycleProjection',r.id);
  }
  for(const r of data.collections){
@@ -150,7 +155,7 @@ export function auditHistory(data){
   if(!same(values)||values[0]!==r.score)bad('ratingProjection',r.id);
  }
  for(const c of data.historyCheckpoints){
-  const es=data.events.filter(e=>['historyCheckpointCreated','dataImported'].includes(e.kind)&&e.payload.checkpointId===c.id);
+  const es=checkpointEvidence.get(c.id)??[];
   if(es.length!==1||es[0].recordedAt!==c.recordedAt||es[0].payload.coverage!==c.coverage||es[0].payload.reason!==c.reason)bad('checkpointEvidence',c.id);
   else if(c.reason==='restore'&&c.coverage==='known'){
    const e=es[0],ids=e.payload.frontierIds,covered=closure(data.events,ids);

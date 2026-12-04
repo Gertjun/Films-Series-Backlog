@@ -110,3 +110,19 @@ test('structural array checks still reject holes and enumerable extras',()=>{
  }
  assert.equal(validateVaultPayload(d),true);
 });
+
+test('audit-local evidence indices do not retain stale results across calls',()=>{
+ const d=performanceFixture('small'),before=structuredClone(d);
+ assert.ok(auditHistory(d).valid);
+ const watch=d.watchRecords[0],cycle=d.watchCycles.find(c=>c.id===watch.cycleId),previous=watch.durationMinutes;
+ watch.durationMinutes=previous===1?2:1;
+ assert.ok(validatePayload(d));assert.ok(auditHistory(d).issues.some(i=>i.code==='watchProjection'&&i.id===watch.id));
+ watch.durationMinutes=previous;assert.ok(auditHistory(d).valid);
+ const checkpoint=d.historyCheckpoints[0],coverage=checkpoint.coverage;
+ checkpoint.coverage=coverage==='known'?'unknown':'known';
+ assert.ok(auditHistory(d).issues.some(i=>i.code==='checkpointEvidence'&&i.id===checkpoint.id));
+ checkpoint.coverage=coverage;assert.ok(auditHistory(d).valid);
+ assert.ok(cycle);assert.deepEqual(d,before);
+ const reordered=structuredClone(d);reordered.events.reverse();
+ assert.deepEqual(auditHistory(reordered),auditHistory(d));
+});

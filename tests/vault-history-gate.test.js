@@ -124,3 +124,40 @@ test('pinned setup and key import reject unknown transport marker without instal
   }
  }finally{await source.dispose();}
 });
+
+// F01 negative characterization: this is not an acceptance pass for legacy
+// compatibility. Demonstrate the existing no-validator path's limitations
+// using only in-memory storage and a wholly synthetic fetch implementation.
+test('F01 characterization: unvalidated legacy path prepares local sync state before refusing an unknown marker',async()=>{
+ const old=globalThis.fetch,storage=memory(),v=createVault({storage,storagePrefix:'legacy-marker-negative',kdfIterations:100000}),requests=[];
+ try{
+  await v.create(pw,{items:[]});await v.flush();
+  const before=storage.snapshot(),rev=v.getRevision();
+  globalThis.fetch=async(_url,init)=>{
+   requests.push(init.method);assert.equal(init.method,'GET');
+   assert.ok(v.getRevision()>rev,'legacy prepareSyncData has already installed a new revision');
+   return Response.json({sha:'marker',encoding:'base64',content:Buffer.from(JSON.stringify(futureTransportMarker)).toString('base64')});
+  };
+  await assert.rejects(createSync({vault:v,appName:'legacy fixture'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge:(a,b)=>a,schemaVersion:1}),/geen geldig kluisbestand/i);
+  assert.deepEqual(requests,['GET']);assert.notEqual(storage.snapshot(),before);assert.ok(v.getRevision()>rev);assert.ok(v.getData().__pwaSync);assert.deepEqual(v.getData().items,[]);
+ }finally{globalThis.fetch=old;await v.dispose();}
+});
+test('F01 characterization: unvalidated same-SHA dirty path can upload without opening an unknown marker',async()=>{
+ const old=globalThis.fetch,storage=memory(),v=createVault({storage,storagePrefix:'legacy-marker-same-sha',kdfIterations:100000}),requests=[];
+ let uploaded;
+ try{
+  await v.create(pw,{items:[]});await v.flush();
+  // Deliberately injected metadata state, not a claim this SHA arises in the
+  // ordinary legacy import flow. A raw/custom caller may supply it.
+  v.updateSyncMeta({sha:'marker',dirty:true,force:false});
+  globalThis.fetch=async(_url,init)=>{
+   requests.push(init.method);
+   if(init.method==='GET')return Response.json({sha:'marker',encoding:'base64',content:Buffer.from(JSON.stringify(futureTransportMarker)).toString('base64')});
+   assert.equal(init.method,'PUT');const body=JSON.parse(init.body);assert.equal(body.sha,'marker');
+   uploaded=JSON.parse(Buffer.from(body.content,'base64').toString('utf8'));
+   return Response.json({content:{sha:'synthetic-replacement'}});
+  };
+  assert.equal(await createSync({vault:v,appName:'legacy fixture'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge:(a,b)=>a,schemaVersion:1}),'uploaded');
+  assert.deepEqual(requests,['GET','PUT']);assert.notEqual(uploaded.format,futureTransportMarker.format);assert.deepEqual((await decryptJSON(uploaded.payload,v.getDataKey())).items,[]);
+ }finally{globalThis.fetch=old;await v.dispose();}
+});

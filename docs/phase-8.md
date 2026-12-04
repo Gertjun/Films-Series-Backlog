@@ -162,3 +162,19 @@ Head 9b96c92386833464fd6455685b31f935a4cc2a88, tree c34f059f8d72e35d45159c156679
 
 Geen gepaarde regressie >10%; normaal sync twee complete samples 17.151,01 en 15.631,16 ms; cumulatief per sample 14 validatorcalls incl. create 7543,14 en 6600,50 ms. Groot unlock één complete sample 6130,31 ms, timeout bij tweede create; groot sync timeout na vierde validatorcall na GET. Geen complete mediane tijd voor deze drie scenario's. Geen Core bypass, geen criteria aangepast.
 Core [PR #84](https://github.com/Gertjun/PWA-Core/pull/84) T0 bronreview correctiekandidaat e9a148c0c1e202fae60418574245ba6a8125e826/tree a9bfed9ba072484f4797b995fdff29c583456bf8. F01 no-validator prepareSyncData vóór remote GET en same-SHA tak zonder decrypt, universele no-local-mutation niet bewezen; onafhankelijke securityreview/compatibiliteitsbesluit open, geen centrale implementatie. App test-only vervolg op 0.35.0: echte gepinde validated Core dirty/clean/force/same-marker-SHA clean en dirty, plus password/key import van onbekend synthetisch markerobject. Geen PUT, geen byte/revisie/payloadwijziging, geen installatie vereist. Marker is opzettelijk onbekend, geen geldig toekomstig manifest; geen bewijs van alle legacy clients, echte QR UI of multipart. Geen runtimeversie- of schemawijziging. Nieuwe exacte CI vereist. WP8.3/fase 5 open, 37/48 technisch/formeel (78,5%), geen fase 9/merge/publicatie.
+
+## CI #51 – 0.35.0 test-only en vervolg
+Head 63f2986635116a2202fff919de928bd183677d82, tree c7eddc00e1fbd2c6809982c05353c516d609bd17, [CI #51](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47423286168), job 145357135712 success, 233/233 Node en beide Chromiumstappen. Vijf syncgevallen + password/key import onbekende synthetische marker op daadwerkelijke validated Core 1.10.0 groen: geen PUT, lokale mutatie of installatie. Geen geldige toekomstige manifestcodec of alle legacy-clients getest. Performancejob 145357135009 failure: 13 gepaarde digests gelijk, 5 kandidaat-only, 3 beide timeout. Mediane ms 0.27.0 / 0.35.0:
+| Operatie | Klein | Normaal | Groot |
+|---|---:|---:|---:|
+| Audit | 46,97 / 46,78 | 531,51 / 421,53 | 2612,66 / 2100,91 |
+| Filter/facets | 7,45 / 2,12 | 66,79 / 18,90 | 372,39 / 95,93 |
+| Dashboard | 74,72 / 46,48 | timeout / 542,16 | timeout / 2457,73 |
+| Jaaranalyse | 229,02 / 60,20 | 4507,24 / 734,03 | timeout / 3472,03 |
+| Merge | 205,36 / 93,69 | timeout / 1068,48 | timeout / 5341,32 |
+| Unlock | 135,09 / 127,77 | 1204,83 / 939,03 | timeout / timeout |
+| Mock sync | 1167,86 / 839,35 | timeout / timeout | timeout / timeout |
+
+Geen gepaarde regressie >10%; normaal sync twee complete samples 13.142,60/12.203,46 ms; derde na negen validatorcalls timeout. Groot unlock twee complete samples 4834,99/4709,81 ms, derde create timeout; groot sync timeout na zes validatorcalls, geen complete sample. Geen mediane tijden voor incomplete scenario's, geen directe causaliteit tussen runners.
+## 0.36.0
+Volledige audit behoudt schema, alle issues en causaliteit; auditlokale cycle/checkpoint index en reuse watchEvents, geen cache tussen calls. Mutatie-na-audit en reverse-order regressies. F01 negatieve karakterisering bestaande Core zonder validator: prepareSyncData vóór remote GET kan lokaal duurzame wijziging maken; afzonderlijke bewust geïnjecteerde same-SHA dirty toestand kan uploaden zonder decryptRemote. Beide uitsluitend in-memory/mocked, geen productie of acceptatie van afwijking. Nieuwe exacte CI vereist. Centrale T0 #84 F01 blijft open, D33 niet released; geen centrale runtime, andere apps of SyncData. 37/48 technisch/formeel 78,5%; WP8.3/fase 5 open, geen fase 9/merge/publicatie.
