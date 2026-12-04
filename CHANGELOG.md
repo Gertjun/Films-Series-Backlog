@@ -1,4 +1,7 @@
 # Changelog
+## 0.23.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Afzonderlijk, expliciet geopend fictief metadata-voorbeeld: zoekresultaten/matchreden, film- en seriedetails, seizoenen, afleveringen, posterreferentie, regionale aanbodstatus, lege resultaten en gesimuleerde storing. Alleen lokaal transport en fictieve vaste gegevens; geen kluis-/devicewrites, externe netwerkverzoeken, beeldfetch of live activering. Sessieabort, navigatie, sluiting en verval wissen voorbeeld. Core en schema ongewijzigd; CI vereist.
+
 ## 0.22.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Handmatige eigen kijkdiensten met vaste UUID/naam/regio, abonnementsstatus, logisch archiveren/herstellen en causale gebeurtenissen. Film-, individuele en bulk-afleveringsregistratie met dienstkeuze; historische correctie en dienstfilter, onbekend expliciet en onderscheid tussen eigen registraties en onbekende actuele beschikbaarheid. Geen provideractivering of Core-wijziging. Onafhankelijke CI vereist.
 

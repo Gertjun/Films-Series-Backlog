@@ -1,6 +1,7 @@
 import { h } from './core/dom.js';
 import { card, emptyState } from './core/ui.js';
 import { APP } from './config.js';
+import { renderMetadataPreview } from './screens/metadata-preview.js';
 import { renderLibrary,captureLibraryState } from './screens/library.js';
 import { SCHEMA, initialData, migrate, merge, getMutationTimestamp } from './data/foundation.js';
 
@@ -44,7 +45,7 @@ export const app = {
         h('div',{class:'media-summary-grid'}, ...['Films in backlog','Series in backlog','Series bezig','Kijktijd dit jaar'].map(label =>
           h('section',{class:'card card-pad media-summary'},h('h2',{class:'card-title'},label),h('p',{class:'media-summary-value'},'—'),h('p',{class:'hint'},'Nog niet beschikbaar')))),
         card('Verder kijken',emptyState('Nog geen kijkgegevens','De bibliotheek wordt in een volgende fase beschikbaar.')),
-        card('Externe metadata',h('p',{class:'hint'},'TMDB is uitgeschakeld. Actuele streamingbeschikbaarheid is onbekend; je eigen kijkdiensten en kijkmomenten zijn offline beschikbaar.')),
+        card('Externe metadata',h('p',{class:'hint'},'TMDB is uitgeschakeld. Actuele streamingbeschikbaarheid is onbekend; je eigen kijkdiensten en kijkmomenten zijn offline beschikbaar.'),renderMetadataPreview(()=>ctx.getExternalRequestSignal())),
         card('Weergave',themeControl())
       );
     } else {
