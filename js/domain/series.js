@@ -113,7 +113,7 @@ export function applySeriesAction(snapshot,action,{now=Date.now()}={}){
   for(const e of episodes){
    const estimate=action.durationMinutes==null&&action.useRuntime===true&&e.runtimeMinutes!==null;
    const minutes=estimate?e.runtimeMinutes:action.durationMinutes??null;
-   watchIds.push(run({type:'recordWatch',cycleId,episodeId:e.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:day===null?null:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':estimate?'estimate':action.durationSource}));
+   watchIds.push(run({type:'recordWatch',cycleId,episodeId:e.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:day===null?null:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':estimate?'estimate':action.durationSource,serviceId:action.serviceId??null}));
   }
   entityId=cycleId;run({type:'setStatus',titleId:t.id,status:'inProgress'});break;
  }
@@ -122,11 +122,11 @@ export function applySeriesAction(snapshot,action,{now=Date.now()}={}){
   const minutes=action.durationMinutes??null,day=action.day??null;
   if(w.datePrecision==='instant'){
    if(!isInstant(action.instant)||Date.parse(action.instant)>now)reject('Ongeldig exact UTC-kijktijdstip.');
-   entityId=run({type:'correctWatch',recordId:w.id,effectiveAt:action.instant,datePrecision:'instant',timeZone:null,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});break;
+   entityId=run({type:'correctWatch',recordId:w.id,effectiveAt:action.instant,datePrecision:'instant',timeZone:null,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource,...(Object.hasOwn(action,'serviceId')?{serviceId:action.serviceId}: {})});break;
   }
   const zone=action.timeZone??Intl.DateTimeFormat().resolvedOptions().timeZone;
   if(day!==null&&(!isDay(day)||day>localDay(now,zone)))reject('Ongeldige of toekomstige kijkdatum.');
-  entityId=run({type:'correctWatch',recordId:w.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:day===null?null:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource});break;
+  entityId=run({type:'correctWatch',recordId:w.id,effectiveAt:day,datePrecision:day===null?'unknown':'day',timeZone:day===null?null:zone,durationMinutes:minutes,durationSource:minutes===null?'unknown':action.durationSource,...(Object.hasOwn(action,'serviceId')?{serviceId:action.serviceId}: {})});break;
  }
  case 'voidEpisodeWatch':{const w=data.watchRecords.find(w=>w.id===action.recordId);series(w?.titleId);entityId=run({type:'voidWatch',recordId:w.id});break;}
  case 'resolveSeriesWatchConflict':{const c=data.historyConflicts.find(c=>c.id===action.conflictId);series(c?.aggregateId);entityId=run({type:'resolveDuplicateWatch',conflictId:c.id,action:action.action,...(action.action==='keepOne'?{chosenEventId:action.chosenEventId}:{})});break;}

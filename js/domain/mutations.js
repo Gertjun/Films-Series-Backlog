@@ -155,6 +155,7 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   check(c,['type','cycleId'],['episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId']);
   const cycle=get('watchCycles',c.cycleId);title(cycle.titleId);if(cycle.status!=='active')reject();
   if(c.episodeId!=null){const e=get('episodes',c.episodeId);if(e.archived===true||get('seasons',e.seasonId).archived===true)reject();}
+  if(c.serviceId!=null&&get('streamingServices',c.serviceId).archived===true)throw Error('Kies een actieve kijkdienst.');
   const r=add('watchRecords',{titleId:cycle.titleId,cycleId:cycle.id,episodeId:c.episodeId??null,...viewing(c),voided:false});entityId=r.id;
   emit('watchRecorded',r.titleId,r.id,r.cycleId,watchPayload(r),r);break;
  }
@@ -210,7 +211,19 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
   conflict.state='resolved';conflict.resolutionEventId=e.id;touch(conflict);entityId=conflict.id;break;
  }
  case 'addService':{
-  check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription});entityId=r.id;break;
+  check(c,['type','name','region','subscription']);const r=add('streamingServices',{name:c.name,region:c.region,subscription:c.subscription,serviceVersion:1,archived:false});entityId=r.id;
+  emit('serviceCreated',r.id,r.id,null,{region:r.region,subscription:r.subscription},atNow);break;
+ }
+ case 'setServiceState':{
+  check(c,['type','serviceId'],['subscription','archived']);const r=get('streamingServices',c.serviceId);entityId=r.id;
+  if(Object.hasOwn(c,'subscription')&&typeof c.subscription!=='boolean'||Object.hasOwn(c,'archived')&&typeof c.archived!=='boolean')reject();
+  const next={subscription:c.subscription??r.subscription,archived:c.archived??(r.archived===true)};
+  if(next.subscription===r.subscription&&next.archived===(r.archived===true)){changed=false;break;}
+  if(r.serviceVersion!==1){
+   r.serviceVersion=1;r.archived=false;
+   emit('serviceObserved',r.id,r.id,null,{region:r.region,subscription:r.subscription},atNow);
+  }
+  Object.assign(r,next);touch(r);emit('serviceStateChanged',r.id,r.id,null,next,atNow);break;
  }
  case 'addCollection':{
   check(c,['type','name']);const r=add('collections',{name:c.name});entityId=r.id;

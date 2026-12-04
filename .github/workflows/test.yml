@@ -61,4 +61,6 @@ jobs:
           git archive 5d5bce78666f69e1f9c9179a7db83ad1e908a244 | tar -x -C "$RUNNER_TEMP/films-catalog-old"
           mkdir -p "$RUNNER_TEMP/films-provider-old"
           git archive 3ae2f8f6a9a797dc758a70d6586ece3377a5ca07 | tar -x -C "$RUNNER_TEMP/films-provider-old"
-          FILMS_PROVIDER_OLD_ROOT="$RUNNER_TEMP/films-provider-old" FILMS_CATALOG_OLD_ROOT="$RUNNER_TEMP/films-catalog-old" FILMS_D16_OLD_ROOT="$RUNNER_TEMP/films-d16-old" FILMS_SERIES_OLD_ROOT="$RUNNER_TEMP/films-series-old" FILMS_LAST_ROOT="$RUNNER_TEMP/films-last" FILMS_PREVIOUS_ROOT="$RUNNER_TEMP/films-previous" FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs
+          mkdir -p "$RUNNER_TEMP/films-service-old"
+          git archive ddc69887b40598e076f9c47904d650a6a0a37300 | tar -x -C "$RUNNER_TEMP/films-service-old"
+          FILMS_SERVICE_OLD_ROOT="$RUNNER_TEMP/films-service-old" FILMS_PROVIDER_OLD_ROOT="$RUNNER_TEMP/films-provider-old" FILMS_CATALOG_OLD_ROOT="$RUNNER_TEMP/films-catalog-old" FILMS_D16_OLD_ROOT="$RUNNER_TEMP/films-d16-old" FILMS_SERIES_OLD_ROOT="$RUNNER_TEMP/films-series-old" FILMS_LAST_ROOT="$RUNNER_TEMP/films-last" FILMS_PREVIOUS_ROOT="$RUNNER_TEMP/films-previous" FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs

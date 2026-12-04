@@ -1,4 +1,4 @@
-import {APP_ID,SCHEMA,COLLECTIONS,TITLE_STATUSES,TITLE_DETAIL_FIELDS,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,EVENT_KINDS,isUuid,isTimestamp,isInstant,isDay} from './schema.js';
+import {APP_ID,SCHEMA,COLLECTIONS,TITLE_STATUSES,TITLE_DETAIL_FIELDS,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,SERVICE_EVENT_KINDS,EVENT_KINDS,isUuid,isTimestamp,isInstant,isDay} from './schema.js';
 const plain=x=>x!==null&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype;
 const exact=(x,keys)=>plain(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const text=(x,max=500)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
@@ -40,7 +40,7 @@ const specs={
  ratings:x=>record(x,['titleId','cycleId','score'])&&isUuid(x.titleId)&&nullable(x.cycleId,isUuid)&&score(x.score),
  collections:x=>record(x,['name',...present(x,['archived'])])&&text(x.name)&&(!Object.hasOwn(x,'archived')||typeof x.archived==='boolean'),
  collectionMembers:x=>record(x,['collectionId','titleId',...present(x,['active'])])&&isUuid(x.collectionId)&&isUuid(x.titleId)&&(!Object.hasOwn(x,'active')||typeof x.active==='boolean'),
- streamingServices:x=>record(x,['name','region','subscription'])&&text(x.name)&&typeof x.region==='string'&&/^[A-Z]{2}$/.test(x.region)&&typeof x.subscription==='boolean',
+ streamingServices:x=>record(x,['name','region','subscription',...present(x,['serviceVersion','archived'])])&&text(x.name)&&typeof x.region==='string'&&/^[A-Z]{2}$/.test(x.region)&&typeof x.subscription==='boolean'&&(Object.hasOwn(x,'serviceVersion')?x.serviceVersion===1&&typeof x.archived==='boolean':!Object.hasOwn(x,'archived')),
  events:x=>record(x,['eventVersion','kind','aggregateId','entityId','watchCycleId','parentEventIds','recordedAt','effectiveAt','datePrecision','timeZone','source','payload'])&&immutable(x)&&x.eventVersion===1&&one(x.kind,EVENT_KINDS)&&nullable(x.aggregateId,isUuid)&&nullable(x.entityId,isUuid)&&nullable(x.watchCycleId,isUuid)&&unique(x.parentEventIds,isUuid)&&!x.parentEventIds.includes(x.id)&&isInstant(x.recordedAt)&&Date.parse(x.recordedAt)===x.createdAt&&dateFields(x)&&one(x.source,['manual','import','system'])&&eventPayload(x.kind,x.payload),
  historyCheckpoints:x=>record(x,['recordedAt','coverage','reason'])&&immutable(x)&&isInstant(x.recordedAt)&&Date.parse(x.recordedAt)===x.createdAt&&one(x.coverage,['known','unknown'])&&one(x.reason,['initial','import','restore','gap']),
  historyConflicts:x=>record(x,['kind','aggregateId','eventIds','state','resolutionEventId'])&&one(x.kind,['status','activeCycle','duplicateWatch','missingParent','projection'])&&nullable(x.aggregateId,isUuid)&&unique(x.eventIds,isUuid)&&x.eventIds.length>0&&one(x.state,['open','resolved'])&&nullable(x.resolutionEventId,isUuid)&&((x.state==='resolved')===(x.resolutionEventId!==null))
@@ -56,6 +56,8 @@ function eventPayload(kind,p){
  case 'watchCycleReopened':return exact(p,['completionEventId'])&&isUuid(p.completionEventId);
  case 'titleDetailsChanged':return exact(p,['fields'])&&unique(p.fields,k=>one(k,TITLE_DETAIL_FIELDS))&&p.fields.length>0&&p.fields.every((k,i)=>i===0||p.fields[i-1]<k);
  case 'collectionCreated':case 'collectionRenamed':return exact(p,[]);
+ case 'serviceCreated':case 'serviceObserved':return exact(p,['region','subscription'])&&typeof p.region==='string'&&/^[A-Z]{2}$/.test(p.region)&&typeof p.subscription==='boolean';
+ case 'serviceStateChanged':return exact(p,['subscription','archived'])&&typeof p.subscription==='boolean'&&typeof p.archived==='boolean';
  case 'collectionArchiveChanged':return exact(p,['archived'])&&typeof p.archived==='boolean';
  case 'collectionMembershipChanged':return exact(p,['active'])&&typeof p.active==='boolean';
  case 'statusChanged':return exact(p,['status'])&&one(p.status,TITLE_STATUSES);
@@ -98,8 +100,8 @@ export function validateDomain(data){
  const children=new Map(),indegree=new Map();
  for(const e of data.events){
   const global=one(e.kind,['dataImported','historyCheckpointCreated']);
-  const collectionEvent=COLLECTION_EVENT_KINDS.includes(e.kind);
-  if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):collectionEvent?(!has(I.collections,e.aggregateId)||e.entityId!==e.aggregateId||e.watchCycleId!==null):!title(e.aggregateId))return false;
+  const collectionEvent=COLLECTION_EVENT_KINDS.includes(e.kind),serviceEvent=SERVICE_EVENT_KINDS.includes(e.kind);
+  if(global?(e.aggregateId!==null||e.entityId!==null||e.watchCycleId!==null):collectionEvent?(!has(I.collections,e.aggregateId)||e.entityId!==e.aggregateId||e.watchCycleId!==null):serviceEvent?(!has(I.streamingServices,e.aggregateId)||I.streamingServices.get(e.aggregateId).serviceVersion!==1||e.entityId!==e.aggregateId||e.watchCycleId!==null||e.datePrecision!=='instant'||e.effectiveAt!==e.recordedAt):!title(e.aggregateId))return false;
   if(e.watchCycleId!==null&&!sameCycle(e.watchCycleId,e.aggregateId))return false;
   const k=e.kind,p=e.payload;
   if(one(k,['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;

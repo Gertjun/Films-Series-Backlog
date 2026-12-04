@@ -1,4 +1,7 @@
 # Changelog
+## 0.22.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Handmatige eigen kijkdiensten met vaste UUID/naam/regio, abonnementsstatus, logisch archiveren/herstellen en causale gebeurtenissen. Film-, individuele en bulk-afleveringsregistratie met dienstkeuze; historische correctie en dienstfilter, onbekend expliciet en onderscheid tussen eigen registraties en onbekende actuele beschikbaarheid. Geen provideractivering of Core-wijziging. Onafhankelijke CI vereist.
+
 ## 0.21.0 – ontwikkelkandidaat (niet gepubliceerd)
 - Officiële immutable Core 1.10.0, onafhankelijke verificatie van werkelijke ZIP, SHA-256 en 21 bestanden; drie gewijzigde Core-modules byte-identiek met tag, 18 overige Core-bestanden reeds identiek. App-eigen pin/versies/precache en synthetische D31-sessiebrug, test op echte shell-context, settings en historiegrens, annulering bij merge-herstel, oude sessie en offline heropening. Positieve upgrade van exacte 0.20.0 met behoud data, events, wrapping en apparaatinstellingen. Geen live transport, provider-UI, CSP-wijziging of permanente providerdata. Onafhankelijke integratie-CI vereist.
 

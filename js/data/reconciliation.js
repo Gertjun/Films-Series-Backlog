@@ -1,6 +1,7 @@
 import {COLLECTIONS,TITLE_DETAIL_FIELDS,emptyDomain} from './schema.js';
 import {validatePayload} from './validation.js';
 import {cycleKinds,cycleProjection,catalogEventKinds,catalogRecordFacts,catalogRecordProjection} from '../history/series-evidence.js';
+import {serviceEvents,serviceProjection} from '../history/service-evidence.js';
 import {detectDuplicateWatches} from '../history/duplicate-watches.js';
 import {canonical,equal,compareId,causalIndex,conflictIdentity} from '../history/causality.js';
 export class ReconciliationConflict extends Error {
@@ -124,7 +125,23 @@ function mergeCatalogRecord(key,a,b,ctx){
  if(l&&r&&!sameRecord(a,b)||!l&&!r)fail('catalogConflict');
  return {...(l?a:b),updatedAt:Math.max(a.updatedAt,b.updatedAt)};
 }
+function mergeService(a,b,ctx){
+ const stable=r=>({id:r.id,createdAt:r.createdAt,name:r.name,region:r.region});
+ if(!equal(stable(a),stable(b)))fail('serviceIdentity');
+ const ae=serviceEvents(ctx.a.events,a.id),be=serviceEvents(ctx.b.events,b.id),es=serviceEvents(ctx.out.events,a.id);
+ if(!serviceProjection(a,ae,ctx.ca)||!serviceProjection(b,be,ctx.cb))fail('serviceProjection');
+ if(!es.length){if(equal(a,b))return a;fail('legacyServiceConflict');}
+ const origins=es.filter(e=>e.kind==='serviceCreated'||e.kind==='serviceObserved');
+ if(origins.length!==1)fail('serviceOrigin');
+ for(const [record,source] of [[a,ae],[b,be]])if(!source.length&&(origins[0].kind!=='serviceObserved'||record.subscription!==origins[0].payload.subscription))fail('legacyServiceConflict');
+ const hs=ctx.cu.maxima(es),value=e=>({subscription:e.payload.subscription,archived:e.kind==='serviceStateChanged'?e.payload.archived:false});
+ if(!hs.length||hs.some(e=>!equal(value(e),value(hs[0]))))fail('concurrentServiceState');
+ const out={...stable(a),updatedAt:Math.max(a.updatedAt,b.updatedAt),serviceVersion:1,...value(hs[0])};
+ if(!serviceProjection(out,es,ctx.cu))fail('serviceProjection');
+ return out;
+}
 function mergeRecord(key,a,b,ctx){
+ if(key==='streamingServices')return mergeService(a,b,ctx);
  if(key==='seasons'||key==='episodes')return mergeCatalogRecord(key,a,b,ctx);
  if(key==='collections')return mergeCollection(a,b,ctx);
  if(equal(a,b))return a;

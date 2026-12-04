@@ -98,7 +98,7 @@ try {
   console.log('PASS: actual app D12 restore from independent key via shell');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const names=await page.evaluate(()=>caches.keys());
-  assert.ok(names.includes('shell:/films/:0.21.0'));
+  assert.ok(names.includes('shell:/films/:0.22.0'));
   await page.locator('#btn-lock').click();
   await page.locator('#screen-lock').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.postRestoreSignal.aborted),true);
@@ -115,6 +115,13 @@ try {
   await page.setViewportSize({width:1280,height:800});
   await page.locator('.app-nav-btn[data-screen=library]').click();
   await page.getByRole('heading',{name:'Bibliotheek',exact:true}).waitFor();
+  await page.locator('#service-manager summary').click();
+  await page.locator('#service-create [name=name]').fill('Synthetische kijkdienst');
+  await page.locator('#service-create [name=region]').fill('NL');
+  await page.locator('#service-create [name=subscription]').check();
+  await page.locator('#service-create [type=submit]').click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices.length===1);
+  const serviceId=await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].id);
   await page.locator('#film-add [name=title]').fill('Offline film');
   await page.locator('#film-add [type=submit]').click();
   try{
@@ -144,7 +151,7 @@ try {
   await page.locator('#film-rating [type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().ratings.some(r=>r.score===0));
   for(let i=1;i<=2;i++){
-   if(i===1)await page.locator('#film-watch [name=minutes]').fill('85');
+   if(i===1){await page.locator('#film-watch [name=minutes]').fill('85');await page.locator('#film-watch [name=serviceId]').selectOption(serviceId);}
    await page.locator('#film-watch [type=submit]').click();
    await page.waitForFunction(async count=>{const d=(await import('./js/core/vault.js')).getData();return d.watchRecords.filter(r=>r.titleId===d.mediaTitles.find(t=>t.title==='Offline film gewijzigd').id).length===count;},i);
   }
@@ -216,6 +223,7 @@ try {
   await seasonForm.locator('[type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().episodes.length===2);
   const bulk=page.locator('#series-bulk-watch');
+  await bulk.locator('[name=serviceId]').selectOption(serviceId);
   for(const el of await bulk.locator('input[name^=episode-]').all())await el.check();
   await bulk.locator('[name=useRuntime]').check();
   await bulk.locator('[type=submit]').click();
@@ -223,6 +231,7 @@ try {
   assert.match(await page.locator('#series-progress').textContent(),/2 van 2 bekende/);
   const epId=await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().episodes[0].id);
   await page.locator('#series-single-watch [name=episodeId]').selectOption(epId);
+  await page.locator('#series-single-watch [name=serviceId]').selectOption(serviceId);
   await page.locator('#series-single-watch [type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().watchRecords.filter(w=>w.episodeId!==null).length===3);
   assert.match(await page.locator('#series-progress').textContent(),/2 van 2 bekende/);
@@ -270,6 +279,43 @@ try {
   assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0,cycleRating:8.5,corrected:true,membership:true,collectionRestored:true,metadata:true});
   const seriesState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline serie');return {watches:d.watchRecords.filter(w=>w.titleId===t.id).length,cycles:d.watchCycles.filter(c=>c.titleId===t.id).length,episodes:d.episodes.length,estimated:d.watchRecords.some(w=>w.titleId===t.id&&w.durationSource==='estimate'&&w.durationMinutes===45),unknown:d.watchRecords.filter(w=>w.titleId===t.id).every(w=>w.effectiveAt===null)};});
   assert.deepEqual(seriesState,{watches:3,cycles:1,episodes:3,estimated:true,unknown:true});
+  const beforeServices=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
+  assert.equal(beforeServices.watches.filter(w=>w.serviceId===serviceId).length,4);
+  await page.locator('.app-nav-btn[data-screen=library]').click();
+  if(!await page.locator('#service-manager').evaluate(e=>e.open))await page.locator('#service-manager summary').click();
+  const serviceRow=page.locator('[data-service-id="'+serviceId+'"]');
+  await serviceRow.locator('[name=subscription]').uncheck();
+  await serviceRow.getByRole('button',{name:'Abonnementsstatus opslaan'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].subscription===false);
+  page.once('dialog',d=>d.accept());await serviceRow.getByRole('button',{name:'Kijkdienst archiveren'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
+  const afterArchive=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
+  assert.deepEqual(afterArchive.watches,beforeServices.watches);assert.deepEqual(afterArchive.events.slice(0,beforeServices.events.length),beforeServices.events);
+  await page.locator('#film-filters [name=service]').selectOption(serviceId);
+  assert.equal(await page.locator('#film-list .film-row').count(),1);
+  await page.locator('#film-list .film-row').click();
+  assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),0);
+  assert.ok(await page.locator('[data-watch-id]').filter({hasText:'Synthetische kijkdienst (NL) · gearchiveerd'}).count());
+  await page.locator('#series-filters [name=service]').selectOption(serviceId);
+  assert.equal(await page.locator('#series-list [data-series-id]').count(),1);
+  const knownWatch=afterArchive.watches.find(w=>w.episodeId===null&&w.serviceId===serviceId);
+  const watchRow=page.locator('[data-watch-id="'+knownWatch.id+'"]');
+  await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
+  assert.equal(await watchRow.locator('[name=serviceId]').inputValue(),serviceId);
+  await watchRow.locator('[name=serviceId]').selectOption('');
+  await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
+  await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
+  const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id);},knownWatch.id);
+  assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
+  await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list .film-row').click();
+  await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
+  await watchRow.locator('[name=serviceId]').selectOption(serviceId);
+  await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
+  await page.waitForFunction(async ({id,serviceId})=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===serviceId,{id:knownWatch.id,serviceId});
+  page.once('dialog',d=>d.accept());await serviceRow.getByRole('button',{name:'Kijkdienst herstellen'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===false);
+  assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),1);
+  console.log('PASS: offline manual service registry, film/bulk/episode assignments, historical service filter, archive and restore');
   console.log('PASS: offline series catalog, atomic bulk logging, repeated watch unique progress and encrypted reopen');
   console.log('PASS: offline manual movie CRUD, favorite, priority, zero rating, rewatch, filters, remove/restore and encrypted reopen');
   assert.deepEqual(errors,[]);

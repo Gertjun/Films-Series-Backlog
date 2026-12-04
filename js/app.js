@@ -44,6 +44,7 @@ export const app = {
         h('div',{class:'media-summary-grid'}, ...['Films in backlog','Series in backlog','Series bezig','Kijktijd dit jaar'].map(label =>
           h('section',{class:'card card-pad media-summary'},h('h2',{class:'card-title'},label),h('p',{class:'media-summary-value'},'—'),h('p',{class:'hint'},'Nog niet beschikbaar')))),
         card('Verder kijken',emptyState('Nog geen kijkgegevens','De bibliotheek wordt in een volgende fase beschikbaar.')),
+        card('Externe metadata',h('p',{class:'hint'},'TMDB is uitgeschakeld. Actuele streamingbeschikbaarheid is onbekend; je eigen kijkdiensten en kijkmomenten zijn offline beschikbaar.')),
         card('Weergave',themeControl())
       );
     } else {

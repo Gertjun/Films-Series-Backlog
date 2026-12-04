@@ -30,7 +30,7 @@ test('ratings retain null versus zero and no-op does not append event',()=>{
 });
 test('collection membership events and service setup do not invent viewing events',()=>{
  const s=session(),t=movie(s),c=s.cmd('addCollection',{name:'Fixture'}).entityId;
- s.cmd('addCollectionMember',{collectionId:c,titleId:t});assert.equal(s.cmd('addCollectionMember',{collectionId:c,titleId:t}).changed,false);s.cmd('addService',{name:'Fixture service',region:'NL',subscription:true});assert.deepEqual(s.data.events.map(e=>e.kind),['titleAdded','collectionCreated','collectionMembershipChanged']);
+ s.cmd('addCollectionMember',{collectionId:c,titleId:t});assert.equal(s.cmd('addCollectionMember',{collectionId:c,titleId:t}).changed,false);s.cmd('addService',{name:'Fixture service',region:'NL',subscription:true});assert.deepEqual(s.data.events.map(e=>e.kind),['titleAdded','collectionCreated','collectionMembershipChanged','serviceCreated']);
 });
 test('invalid commands do not change original records/events',()=>{
  const s=session(),t=movie(s),cycle=s.cmd('startCycle',{titleId:t}).entityId,before=structuredClone(s.data);
