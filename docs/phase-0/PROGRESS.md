@@ -67,3 +67,5 @@ Fase 6/0.25.0 formeel geaccepteerd op b4622431c39f417dce198b360fa52ee97d50214e, 
 0.26.0 CI #38: 210/211 Node, synthetische ledgerfixture acknowledged gecorrigeerd conform schema, nieuwe CI open.
 
 0.26.0/WP7.1 en JSON-deel WP7.3 formeel geaccepteerd op 78e6cb27c1ca8cfa2d0212807a99021cfcf91e4d, [CI #39](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47348235033) 211/211 Node en beide Chromiumstappen. 31/48 volledig technisch en formeel (68% gewogen). 0.27.0 WP7.2–7.4 kandidaat: CSV-mapping/duplicaten, atomaire import, importcheckpoint, integrale portabiliteit. CI open; fase 5 formeel open, licentiepoort gesloten, fase 8 niet gestart. Geen merge/publicatie.
+
+0.27.0 CI #40: 219/219 Node; eerste browserproef rood bij gesloten herstel-disclosure. Bedieningsfixture gecorrigeerd, nieuwe CI open.

@@ -549,6 +549,10 @@ try {
   // Restore an independent-key, older encrypted backup after CSV import.
   // Import checkpoint, UUIDs, ratings and all old events must survive.
   await portable.getByRole('button',{name:'Versleutelde back-up en herstel'}).click();
+  const restoreDetails=page.locator('#settings-backup details').filter({has:page.locator('#form-restore')});
+  await restoreDetails.locator('summary').waitFor({state:'visible'});
+  if(!(await restoreDetails.evaluate(el=>el.open)))await restoreDetails.locator('summary').click();
+  await page.locator('#form-restore [name=password]').waitFor({state:'visible'});
   await page.locator('#form-restore [name=file]').setInputFiles({name:'older.json',mimeType:'application/json',buffer:Buffer.from(oldBackup)});
   await page.locator('#form-restore [name=password]').fill('Synthetic-csv-backup-password');
   await page.locator('#form-restore').evaluate(el=>el.requestSubmit());
@@ -557,9 +561,9 @@ try {
   for(const k of ['mediaTitles','events','historyCheckpoints','watchCycles','watchRecords','ratings'])for(const old of csvImported.data[k])assert.deepEqual(restored.data[k].find(x=>x.id===old.id),old);
   assert.equal(restored.device,csvImported.device);
   assert.equal(await page.evaluate(async()=>JSON.stringify((await import('./js/core/vault.js')).getEnvelope().wrappedKey)),candidate.wrapped);
-  // Settings may remain open after restore; use the existing settings close route.
-  await page.evaluate(()=>globalThis.syntheticCoreContext.go('overview'));
-  await page.locator('.app-nav-btn[data-screen=overview]').click({force:true});
+  // Return using the actual navigation control, not a forced click or internal fixture.
+  await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await page.locator('#dlg-settings').waitFor({state:'hidden'});
   await page.locator('#csv-data').waitFor();
   console.log('PASS: CSV mapping, duplicate skip, atomic import with unknown checkpoint and encrypted older backup preservation');
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
