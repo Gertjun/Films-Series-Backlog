@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialData, migrate, merge, validatePayload, getMutationTimestamp, SCHEMA, APP_ID } from '../js/data/foundation.js';
+import { initialData, migrate, merge, validatePayload, getMutationTimestamp, reconcilePayload, SCHEMA, APP_ID } from '../js/data/foundation.js';
 import { APP } from '../js/config.js';
 import { readFile } from 'node:fs/promises';
 
@@ -23,8 +23,9 @@ test('strict app identity and empty foundation',()=>{
 test('app identity, manifest and worker are aligned',async()=>{
   assert.equal(APP.storagePrefix,APP_ID);
   assert.equal(APP.defaultDataPath,APP_ID+'/vault.json');
-  assert.equal(APP.coreVersion,'1.6.0');
+  assert.equal(APP.coreVersion,'1.7.0');
   assert.equal(APP.validatePayload,validatePayload);
+  assert.equal(APP.reconcilePayload,reconcilePayload);
   const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
   const worker=await readFile(new URL('../sw.js',import.meta.url),'utf8');
   assert.equal(manifest.name,APP.name);
@@ -41,4 +42,13 @@ test('all app icons are valid PNG headers and dimensions',async()=>{
     assert.deepEqual([...data.subarray(0,8)],[137,80,78,71,13,10,26,10]);
     assert.equal(data.readUInt32BE(16),n);assert.equal(data.readUInt32BE(20),n);
   }
+});
+
+test('foundation opts in to all replacement routes without accepting foreign payload',()=>{
+  const data=initialData();
+  for(const operation of ['restore','download','force']) {
+    assert.deepEqual(reconcilePayload(data,structuredClone(data),{operation}),data);
+    assert.throws(()=>reconcilePayload(data,{schema:1,items:[]},{operation}));
+  }
+  assert.throws(()=>reconcilePayload(data,data,{operation:'unknown'}));
 });

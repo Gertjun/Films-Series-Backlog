@@ -1,6 +1,6 @@
-// Characterization of immutable-history risks in the official Core 1.6.0.
-// These tests pass when the documented CURRENT behavior is reproduced.
-// They are NOT acceptance tests for safe history recovery.
+// Compatibility characterization of the non-opt-in Core behavior.
+// Original v1.6.0 risk is preserved as the legacy behavior in v1.7.0.
+// These tests are NOT acceptance tests for safe history recovery.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVault } from '../js/core/vault-factory.js';
@@ -24,7 +24,7 @@ async function clean(v){
   v.markSynced('remote-old',v.getRevision());
   assert.equal(v.getSyncMeta().dirty,false);
 }
-test('characterization: restore replaces a valid history with an older valid history',async()=>{
+test('legacy characterization: restore replaces a valid history with an older valid history',async()=>{
   const v=make('history-probe-restore');
   try{
     await v.create(password,older()); await v.flush();
@@ -38,7 +38,7 @@ test('characterization: restore replaces a valid history with an older valid his
     assert.deepEqual(ids(v.getData()),['event-a']);
   }finally{await v.dispose()}
 });
-test('characterization: force sync plan drops remote-only history without calling app merge',async()=>{
+test('legacy characterization: force sync plan drops remote-only history without calling app merge',async()=>{
   const v=make('history-probe-force');
   try{
     await v.create(password,older());await v.flush();
@@ -50,7 +50,7 @@ test('characterization: force sync plan drops remote-only history without callin
     assert.deepEqual(ids(v.getData()),['event-a']); // plan itself is non-mutating
   }finally{await v.dispose()}
 });
-test('characterization: clean download plan drops local-only history without calling app merge',async()=>{
+test('legacy characterization: clean download plan drops local-only history without calling app merge',async()=>{
   const v=make('history-probe-clean');
   try{
     await v.create(password,newer());await v.flush();await clean(v);

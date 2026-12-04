@@ -19,3 +19,10 @@ export function merge(local, remote) {
   return initialData();
 }
 export function getMutationTimestamp() { return null; }
+
+// The only allowed payload at this stage is empty. The later domain model
+// must supply history-aware reconciliation; never silently accept foreign data.
+export function reconcilePayload(current, incoming, { operation }) {
+  if (!['restore','download','force'].includes(operation)) throw new Error('Onbekende hersteloperatie.');
+  return merge(current, incoming);
+}

@@ -1,4 +1,4 @@
-import { validatePayload } from './data/foundation.js';
+import { validatePayload, reconcilePayload } from './data/foundation.js';
 
 // =============================================================
 //  Films & Series Backlog — app-configuratie
@@ -8,10 +8,11 @@ export const APP = {
 
   // Semver. Bij ELKE release ook VERSION in sw.js gelijk ophogen,
   // anders krijgen geïnstalleerde apps de update niet.
-  version: '0.1.0',
+  version: '0.2.0',
   syncDetails: true,
   validatePayload,
-  coreVersion: '1.6.0',
+  reconcilePayload,
+  coreVersion: '1.7.0',
 
   // UNIEK PER APP. Alle GitHub Pages-sites onder <gebruiker>.github.io
   // delen dezelfde origin en dus dezelfde localStorage. Zonder unieke
