@@ -29,3 +29,5 @@ Fase 3: 0.13.0 exact ef4f1390dacb06f1bf763cdb6550272a51964957 groen, CI 47311960
 Fase 3: 0.14.0 exact 61070f28462f08b4fb1e7fdaf4ac6fdd7d611a11 groen, CI 47313279325, 129/129 Node en twee browserproeven. 0.15.0 kandidaat WP3.3/3.4 met exacte tijdcorrectie en facet-aantallen; CI open. WP3.5 resterend collectiebeheer op collectieniveau, grens fase 5 voor externe provider. Formeel 15/48 en 32%.
 
 Fase 3: 0.15.0 exact f51db1160f8e8880cf190491d197cd1053a53018 groen, CI 47313967032, 131/131 Node, twee browserproeven. 19/48 technisch, 41,6% gewogen technisch, 15/48 formeel, 32% formeel. D15 geaccepteerd; 0.16.0 kandidaat voor resterende WP3.5, CI open.
+
+Fase 3 formeel geaccepteerd op 5507c6c1e3c247de54d4ed007a7fac116912651d, CI 47316765084 (136/136 Node, beide Chromiumstappen), inclusief vastgelegde beperkingen. 20/48 technisch en formeel, 44% gewogen. Fase 4 gestart op expliciete opdracht. 0.17.0 eerste kandidaat WP4.1/4.2 en deel WP4.3/4.5; onafhankelijke CI open. Geen merge/publicatie.

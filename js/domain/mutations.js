@@ -76,13 +76,15 @@ export function applyCommand(snapshot,command,{now=Date.now(),makeIdentity=newId
  }
  case 'addSeason':{
   check(c,['type','titleId','number','special'],['label']);const t=title(c.titleId);
-  const r=add('seasons',{titleId:t.id,number:c.number,label:c.label??null,special:c.special});entityId=r.id;
+  const r=add('seasons',{titleId:t.id,number:c.number,label:c.label??null,special:c.special,catalogVersion:1});entityId=r.id;
+  emit('seasonAdded',t.id,r.id,null,{number:r.number,special:r.special},atNow);
   // Catalog coverage is not yet known. Never fabricate a denominator.
   emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
  }
  case 'addEpisode':{
   check(c,['type','seasonId','number'],['label','releaseDay','runtimeMinutes']);const s=get('seasons',c.seasonId),t=title(s.titleId);
-  const r=add('episodes',{seasonId:s.id,number:c.number,label:c.label??null,releaseDay:c.releaseDay??null,runtimeMinutes:c.runtimeMinutes??null});entityId=r.id;
+  const r=add('episodes',{seasonId:s.id,number:c.number,label:c.label??null,releaseDay:c.releaseDay??null,runtimeMinutes:c.runtimeMinutes??null,catalogVersion:1});entityId=r.id;
+  emit('episodeAdded',t.id,r.id,null,{seasonId:r.seasonId,number:r.number,releaseDay:r.releaseDay,runtimeMinutes:r.runtimeMinutes},atNow);
   emit('availabilitySetChanged',t.id,t.id,null,{knownAiredRegularEpisodes:null,complete:false},atNow);break;
  }
  case 'startCycle':{

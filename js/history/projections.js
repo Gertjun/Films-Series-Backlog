@@ -85,10 +85,21 @@ export function auditHistory(data){
    }
   }else if(c.kind!=='status'&&c.state==='resolved')bad('unsupportedResolution',c.id);
  }
+ for(const r of data.seasons){
+  const origins=(byEntity.get(r.id)??[]).filter(e=>e.kind==='seasonAdded');
+  if(r.catalogVersion===1?origins.length!==1:origins.length!==0)bad('seasonOrigin',r.id);
+ }
+ for(const r of data.episodes){
+  const origins=(byEntity.get(r.id)??[]).filter(e=>e.kind==='episodeAdded'),season=(byEntity.get(r.seasonId)??[]).find(e=>e.kind==='seasonAdded');
+  if(r.catalogVersion===1?origins.length!==1:origins.length!==0)bad('episodeOrigin',r.id);
+  if(season&&origins.length===1&&!ci.precedes(season.id,origins[0].id))bad('episodeSeasonCausality',r.id);
+ }
  for(const r of data.watchRecords){
   const events=(byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind));
   const recorded=events.find(e=>e.kind==='watchRecorded'),cycleEvents=(byEntity.get(r.cycleId)??[]).filter(e=>cycleKinds.includes(e.kind));
   const started=cycleEvents.find(e=>e.kind==='watchCycleStarted');
+  const episodeOrigin=(byEntity.get(r.episodeId)??[]).find(e=>e.kind==='episodeAdded');
+  if(episodeOrigin&&(!recorded||!ci.precedes(episodeOrigin.id,recorded.id)))bad('watchEpisodeCausality',r.id);
   if(!recorded||!started||!ci.precedes(started.id,recorded.id)||cycleEvents.some(e=>e.kind==='watchCycleCompleted'&&ci.precedes(e.id,recorded.id)))bad('watchCycleEvidence',r.id);
   const p=watchProjection((byEntity.get(r.id)??[]).filter(e=>watchKinds.includes(e.kind)),ci);
   if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);

@@ -1,4 +1,7 @@
 # Changelog
+## 0.17.0 – ontwikkelkandidaat (niet gepubliceerd)
+- Fase 3 formeel geaccepteerd. Eerste fase-4-bundel: offline series, seizoenen, afleveringen, catalogusevents, atomair individuele/bulk-kijkmomenten, unieke voortgang op bekende verschenen afleveringen, correcties. Catalogusvolledigheid en afronding kijkrondes nog open.
+
 ## 0.16.0 – ontwikkelkandidaat (niet gepubliceerd)
 - D15: zelfstandig collectieaggregate met aanmaken, hernoemen, archiveren en herstellen; causale samenvoeging, behoud van lidmaatschappen, offline beheer en upgradeproeven met echte 0.15.0.
 

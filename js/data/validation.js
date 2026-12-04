@@ -33,8 +33,8 @@ const present=(x,fields)=>fields.filter(k=>Object.hasOwn(x,k));
 const manualMetadata=x=>present(x,TITLE_METADATA_FIELDS).every(k=>metadataSpecs[k](x[k]))&&(!Object.hasOwn(x,'releaseDay')||!Object.hasOwn(x,'releaseYear')||Number(x.releaseDay.slice(0,4))===x.releaseYear);
 const specs={
  mediaTitles:x=>record(x,['type','title','status','favorite','priority','notes','externalIds','removedAt',...present(x,TITLE_METADATA_FIELDS)])&&manualMetadata(x)&&one(x.type,['movie','series'])&&text(x.title)&&one(x.status,TITLE_STATUSES)&&typeof x.favorite==='boolean'&&int(x.priority,0,5)&&note(x.notes)&&externalIds(x.externalIds)&&nullable(x.removedAt,isTimestamp),
- seasons:x=>record(x,['titleId','number','label','special'])&&isUuid(x.titleId)&&int(x.number,0,100000)&&nullable(x.label,text)&&typeof x.special==='boolean',
- episodes:x=>record(x,['seasonId','number','label','releaseDay','runtimeMinutes'])&&isUuid(x.seasonId)&&int(x.number,1,100000)&&nullable(x.label,text)&&nullable(x.releaseDay,isDay)&&runtime(x.runtimeMinutes),
+ seasons:x=>record(x,['titleId','number','label','special',...present(x,['catalogVersion'])])&&(!Object.hasOwn(x,'catalogVersion')||x.catalogVersion===1)&&isUuid(x.titleId)&&int(x.number,0,100000)&&nullable(x.label,text)&&typeof x.special==='boolean',
+ episodes:x=>record(x,['seasonId','number','label','releaseDay','runtimeMinutes',...present(x,['catalogVersion'])])&&(!Object.hasOwn(x,'catalogVersion')||x.catalogVersion===1)&&isUuid(x.seasonId)&&int(x.number,1,100000)&&nullable(x.label,text)&&nullable(x.releaseDay,isDay)&&runtime(x.runtimeMinutes),
  watchCycles:x=>record(x,['titleId','number','status','startedAt','completedAt'])&&isUuid(x.titleId)&&int(x.number,1)&&one(x.status,['active','completed','abandoned'])&&nullable(x.startedAt,isInstant)&&nullable(x.completedAt,isInstant)&&(x.status==='completed'||x.completedAt===null),
  watchRecords:x=>record(x,['titleId','cycleId','episodeId','effectiveAt','datePrecision','timeZone','durationMinutes','durationSource','serviceId','voided'])&&isUuid(x.titleId)&&isUuid(x.cycleId)&&nullable(x.episodeId,isUuid)&&dateFields(x)&&runtime(x.durationMinutes)&&one(x.durationSource,['actual','estimate','unknown'])&&((x.durationSource==='unknown')===(x.durationMinutes===null))&&nullable(x.serviceId,isUuid)&&typeof x.voided==='boolean',
  ratings:x=>record(x,['titleId','cycleId','score'])&&isUuid(x.titleId)&&nullable(x.cycleId,isUuid)&&score(x.score),
@@ -59,6 +59,8 @@ function eventPayload(kind,p){
  case 'ratingChanged':return exact(p,['score'])&&score(p.score);
  case 'watchRecorded':case 'watchCorrected':return exact(p,['durationMinutes','durationSource','serviceId','episodeId'])&&runtime(p.durationMinutes)&&one(p.durationSource,['actual','estimate','unknown'])&&((p.durationSource==='unknown')===(p.durationMinutes===null))&&nullable(p.serviceId,isUuid)&&nullable(p.episodeId,isUuid);
  case 'watchVoided':return exact(p,['targetEventId'])&&isUuid(p.targetEventId);
+ case 'seasonAdded':return exact(p,['number','special'])&&int(p.number,0,100000)&&typeof p.special==='boolean';
+ case 'episodeAdded':return exact(p,['seasonId','number','releaseDay','runtimeMinutes'])&&isUuid(p.seasonId)&&int(p.number,1,100000)&&nullable(p.releaseDay,isDay)&&runtime(p.runtimeMinutes);
  case 'availabilitySetChanged':return exact(p,['knownAiredRegularEpisodes','complete'])&&nullable(p.knownAiredRegularEpisodes,v=>int(v))&&typeof p.complete==='boolean'&&(!p.complete||p.knownAiredRegularEpisodes!==null);
  case 'dataImported':case 'historyCheckpointCreated':{
   const rebase=p?.reason==='restore'&&p?.coverage==='known';
@@ -97,6 +99,8 @@ export function validateDomain(data){
   if(one(k,['titleAdded','titleDetailsChanged','titleRemoved','titleRestored','statusChanged','priorityChanged','availabilitySetChanged'])&&e.entityId!==e.aggregateId)return false;
   if(one(k,['watchCycleStarted','watchCycleCompleted'])&&(e.entityId!==e.watchCycleId||e.watchCycleId===null))return false;
   if(one(k,['watchRecorded','watchCorrected','watchVoided'])){const r=I.watchRecords.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;if(k!=='watchVoided'&&(p.episodeId!==r.episodeId||(p.serviceId!==null&&!has(I.streamingServices,p.serviceId))))return false;if(k==='watchVoided'&&I.events.get(p.targetEventId)?.entityId!==r.id)return false;}
+  if(k==='seasonAdded'){const r=I.seasons.get(e.entityId);if(!r||r.titleId!==e.aggregateId||e.watchCycleId!==null||r.catalogVersion!==1||r.number!==p.number||r.special!==p.special)return false;}
+  if(k==='episodeAdded'){const r=I.episodes.get(e.entityId);if(!r||episodeTitle(r.id)!==e.aggregateId||e.watchCycleId!==null||r.catalogVersion!==1||r.seasonId!==p.seasonId||r.number!==p.number||r.releaseDay!==p.releaseDay||r.runtimeMinutes!==p.runtimeMinutes)return false;}
   if(k==='collectionMembershipChanged'){const r=I.collectionMembers.get(e.entityId);if(!r||r.titleId!==e.aggregateId||e.watchCycleId!==null)return false;}
   if(k==='ratingChanged'){const r=I.ratings.get(e.entityId);if(!r||r.titleId!==e.aggregateId||r.cycleId!==e.watchCycleId)return false;}
   if(global&&!has(I.historyCheckpoints,p.checkpointId))return false;

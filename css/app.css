@@ -31,3 +31,5 @@
 /* Collection lifecycle controls remain in the encrypted session's DOM. */
 #collection-manager > summary {cursor:pointer;font-weight:600;}
 .collection-management-row {border-top:1px solid var(--border);padding:12px 0;overflow-wrap:anywhere;}
+
+.series-season {border-top:1px solid var(--border);padding-top:12px;overflow-wrap:anywhere;}

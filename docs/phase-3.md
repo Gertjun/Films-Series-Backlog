@@ -21,3 +21,6 @@ CI [47313827989](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47
 
 ## Eindkandidaat 0.16.0 — D15
 [CI 47313967032](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47313967032) op f51db1160f8e8880cf190491d197cd1053a53018 volledig groen: 131/131 Node en twee browserproeven. WP3.1–3.4 technisch gereed. D15 geaccepteerd; nieuwe kandidaat voor WP3.5: zelfstandig collectiebeheer, [contract en bewijsvereisten](phase-3-collections.md), [ontwerpschets](phase-3/collection-manager.svg). Nieuwe onafhankelijke CI vereist, fase 3 niet formeel geaccepteerd. Geen merge of publicatie.
+
+## Formele acceptatie
+Opdrachtgever accepteert fase 3 op 5507c6c1e3c247de54d4ed007a7fac116912651d, inclusief [CI #21](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47316765084) (136/136 Node en beide Chromiumstappen) en [beperkingen](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7408868799). Fase 4 expliciet gestart; geen merge/publicatie. 20/48 werkpakketten formeel, 44% gewogen.

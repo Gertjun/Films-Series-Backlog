@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,join} from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
-const oldRoot=process.env.FILMS_OLD_ROOT,previousRoot=process.env.FILMS_PREVIOUS_ROOT,lastRoot=process.env.FILMS_LAST_ROOT;
+const oldRoot=process.env.FILMS_OLD_ROOT,previousRoot=process.env.FILMS_PREVIOUS_ROOT,lastRoot=process.env.FILMS_LAST_ROOT,seriesOldRoot=process.env.FILMS_SERIES_OLD_ROOT;
+assert.ok(seriesOldRoot,'Archive exact accepted phase 3 version.');
 assert.ok(lastRoot,'Archive exact 0.15.0 before D15.');
 assert.ok(previousRoot,'Archive exact previous film-library version too.');
 assert.ok(oldRoot,'Use the archived exact old commit, not a modeled validator.');
@@ -58,12 +59,12 @@ try{
  await page.locator('#update-banner').waitFor();
  await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),page.locator('#update-btn').click()]);
  await page.waitForLoadState('load');
- await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.16.0');
+ await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.17.0');
  await locked();
  await unlock();
- const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;const added=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'});d=applyCommand(added.data,{type:'editTitle',titleId:added.entityId,runtimeMinutes:90}).data;const collection=applyCommand(d,{type:'addCollection',name:'Upgrade collection'});d=applyCommand(collection.data,{type:'archiveCollection',collectionId:collection.entityId}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
+ const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;const added=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'});d=applyCommand(added.data,{type:'editTitle',titleId:added.entityId,runtimeMinutes:90}).data;const collection=applyCommand(d,{type:'addCollection',name:'Upgrade collection'});d=applyCommand(collection.data,{type:'archiveCollection',collectionId:collection.entityId}).data;const t=applyCommand(d,{type:'addTitle',mediaType:'series',title:'Upgrade series'}),s=applyCommand(t.data,{type:'addSeason',titleId:t.entityId,number:1,special:false});d=applyCommand(s.data,{type:'addEpisode',seasonId:s.entityId,number:1,releaseDay:'2020-01-01'}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
  const keys=await page.evaluate(()=>caches.keys());
- assert.ok(keys.includes('shell:/films/:0.16.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ assert.ok(keys.includes('shell:/films/:0.17.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
  await page.locator('#btn-lock').click();await locked();
  await ctx.setOffline(true);await page.reload();await locked();await unlock();
  assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);
@@ -75,7 +76,7 @@ try{
  await ctx.close();
  // Actual older code, isolated browser context with the identical encrypted
  // current local storage. Do not rely on a modeled old validator.
- for(const [version,path] of [['0.2.0',oldRoot],['0.13.0',previousRoot],['0.15.0',lastRoot]]){
+ for(const [version,path] of [['0.2.0',oldRoot],['0.13.0',previousRoot],['0.15.0',lastRoot],['0.16.0',seriesOldRoot]]){
  root=path;
  const legacy=await browser.newContext({storageState:storage,serviceWorkers:'block',acceptDownloads:true});
  await legacy.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
@@ -88,7 +89,7 @@ try{
  assert.equal(await p.evaluate(async()=> (await import('./js/core/vault.js')).isUnlocked()),false);
  await legacy.close();
  }
- console.log('PASS: exact old v0.2.0 browser, serviceworker user update, persisted migration, offline history, old browsers 0.2.0, 0.13.0 and 0.15.0 fail-closed without rewriting ciphertext');
+ console.log('PASS: exact old v0.2.0 browser, serviceworker user update, persisted migration, offline history, old browsers 0.2.0, 0.13.0, 0.15.0 and 0.16.0 fail-closed without rewriting ciphertext');
  // Positive D15 upgrade of an actual 0.15.0 encrypted collection snapshot.
  root=lastRoot;
  const last=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
@@ -99,7 +100,7 @@ try{
  const prior=await q.evaluate(async()=>{const v=await import('./js/core/vault.js'),{applyFilmAction}=await import('./js/domain/films.js');const a=applyFilmAction(v.getData(),{type:'addMovie',title:'Prior film'});const b=applyFilmAction(a.data,{type:'addMovieToCollection',titleId:a.entityId,name:'Prior collection'});await v.setData(b.data);await v.flush();return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});
  await q.locator('#btn-lock').click();await q.locator('#screen-lock').waitFor();
  await q.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
- root='.';await q.reload();await q.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.16.0');
+ root='.';await q.reload();await q.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.17.0');
  await q.locator('#form-unlock [name=password]').fill(password);await q.locator('#form-unlock [type=submit]').click();await q.locator('#screen-app').waitFor();
  const actual=await q.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});assert.deepEqual(actual,prior);
  await q.locator('.app-nav-btn[data-screen=library]').click();await q.locator('#collection-manager summary').click();await q.locator('[data-collection-id]').waitFor();q.once('dialog',d=>d.accept());await q.getByRole('button',{name:'Collectie archiveren'}).click();
