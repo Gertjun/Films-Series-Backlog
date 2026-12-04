@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
+import {APP} from '../js/config.js';
 
 const source=await readFile(new URL('../sw.js',import.meta.url),'utf8');
 
 function fixture(){
   const handlers={}, calls=[], scope='https://synthetic.github.io/films/';
-  const own='shell:/films/:0.14.0', older='shell:/films/:0.13.0';
+  const own='shell:/films/:'+APP.version, older='shell:/films/:synthetic-older';
   const sibling='shell:/other/:1.6.0';
   const response={ok:true,clone(){return this}};
   const cached={synthetic:'cached shell'};
