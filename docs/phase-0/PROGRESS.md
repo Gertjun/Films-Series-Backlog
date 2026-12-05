@@ -100,3 +100,15 @@ CI #52 0.36.0 op 5d804391f7a737df4e502690a0c115492c6d6615, tree 46e24f0ee1a84379
 Auditdiagnose en integrale CI op c86b84eb61a934949d42f928f097c66432f5c789: 27 diagnostische samples groen, 236/236 Node, 18/21 performance; auditregressie niet gereproduceerd, drie timeouts blijven. Zie fase 8 voor bewijs. 37/48, 78,5%, fase 8 75%.
 
 0.37.0-kandidaat voor WP8.3 met structurele validatieoptimalisatie, aanvullende negatieve regressie en D33-integratievoorwaarden. Synthetische lokale Node-run 237/237 groen. Zie fase 8 voor diagnose en Core-afhankelijkheden. Exacte onafhankelijke integrale validatie blijft vereist. 37/48 technisch en formeel, 78,5% totaal en fase 8 75%.
+
+## Actuele stand WP8.3
+
+0.38.0, commit `299177c9368d46a50fc2227d41e7ac635bda5ad9`, tree `978ca4339b7963dc8ffe79176fbaf72c63ce5b8f`: [CI #57](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47506998397) job 145633465909 groen (238/238 Node en beide Chromium-proeven). Performancejob 145633465641 rood: 18/21 scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync en grote unlock haalden elk twee van drie samples, grote mock-sync nul binnen de ongewijzigde procesgrens van 45 s.
+
+| Scope | Technisch | Formeel |
+|---|---|---|
+| WP8.3 | Functionele kandidaat groen, performance, capaciteit en herstelpoorten open | Open |
+| Fase 8 | 75% | 75%, WP8.1/8.2/8.4 binnen synthetische scope |
+| Totaal | 37/48, 78,5% gewogen | 37/48, 78,5% gewogen |
+
+Zie [fase 8](../phase-8.md) voor de kandidaat en [D33-integratievoorbereiding](../phase-8/d33-integration.md) voor de afzonderlijke afhankelijkheden.
