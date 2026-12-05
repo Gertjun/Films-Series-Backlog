@@ -1,4 +1,9 @@
 # Changelog
+
+## 0.37.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Minder tijdelijke allocaties bij de structurele controle van kijkregistraties en historische events. De bestaande validatie- en synchronisatiepoorten blijven gelden.
+
 ## 0.36.0 – ontwikkelkandidaat (niet gepubliceerd)
 - CI #51 233/233 Node, beide Chromiumstappen, zeven validated markergevallen groen, 18/21 schaalproeven. Auditlokale index voor cyclusevents en checkpointevidence, hergebruik reeds gefilterde watchevents; alle structurele/causale regels behouden, geen cache tussen audits. Negatieve synthetische karakterisering no-validator pre-GET write en geïnjecteerde same-SHA dirty upload, geen positieve legacyacceptatie. Nieuwe CI vereist, geen Core/schema/providerwijziging.
 
