@@ -227,3 +227,31 @@ PWA-Core [PR #84](https://github.com/Gertjun/PWA-Core/pull/84) specificeert hers
 0.38.0, commit `299177c9368d46a50fc2227d41e7ac635bda5ad9`, tree `978ca4339b7963dc8ffe79176fbaf72c63ce5b8f`: [CI #57](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47506998397) job 145633465909 groen (238/238 Node en beide Chromium-proeven). Performancejob 145633465641 rood: 18/21 scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync en grote unlock haalden elk twee van drie samples, grote mock-sync nul binnen de ongewijzigde procesgrens van 45 s.
 
 De grote sync bereikte na mock-GET nog validaties 4–7 en migratie. De grote unlock liep vast in de voorbereiding van het derde sample. Een optimalisatie van alleen de gemeten unlock-operatie adresseert die voorbereiding niet. Het bestaande gerichte audit- en datumonderzoek rechtvaardigt op dit moment geen volgende integrale run. Zie [D33-integratie en performanceproef](phase-8/d33-integration.md) voor de volgende hypotheses en poorten.
+
+
+## CI-diagnostiek 5 december – exacte test-only kandidaat
+
+Commit `f992e4e6a7cd1eea0d0fac4af32e33c9b7633edf`, tree `9098f171ea6bc2884db8c89ea9612de065c4952e`, runtime blijft 0.38.0 / officiële pin 1.10.0. [CI 47519219469](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219469): testjob 145671560731 success, 238/238 Node en beide Chromiumstappen; performancejob 145671560486 failure. 18/21 scenario's voltooid, 13 gepaarde digests gelijk, 5 kandidaat-only, 3 beide timeout. Alle gepaarde medianen verbeteren. [Auditdiagnose 47519219478](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219478): 27 samples en gelijke positieve/negatieve digests; normale audit 488,05 / 477,35 / 611,66 ms (baseline/previous/current), hoewel runtime previous en current gelijk is. Integrale run normale audit 683,05 / 470,35 ms; afzonderlijke regressie niet gereproduceerd, oorzaak variatie onbekend.
+
+| Operatie | Klein baseline/kandidaat (ms) | Normaal | Groot |
+|---|---:|---:|---:|
+| Audit | 55,05 / 41,49 | 683,05 / 470,35 | 3099,04 / 2161,37 |
+| Filter | 8,56 / 2,96 | 85,16 / 23,38 | 472,30 / 111,58 |
+| Dashboard | 90,68 / 49,89 | timeout / 632,58 | timeout / 2624,18 |
+| Jaaranalyse | 258,52 / 68,65 | 5133,91 / 778,38 | timeout / 4048,26 |
+| Merge | 252,51 / 109,03 | timeout / 1150,11 | timeout / 6175,49 |
+| Unlock | 155,01 / 144,61 | 1482,38 / 1049,39 | timeout / timeout |
+| Mock sync | 1389,10 / 838,97 | timeout / timeout | timeout / timeout |
+
+- Normale mock-sync: twee complete samples inclusief uitkomstdigests. Operatie 15.876,10 en 14.739,02 ms; 14 validatorcalls per sample (6260,41 / 5649,87 ms inclusief create; niet uitsluitend sync). De derde create eindigt op elapsed 44.430,79 ms, vlak voor de 45s-procesgrens.
+- Grote unlock: eerste volledige sample operatie 5251,23 ms, inclusief bewijs klaar op elapsed 24.738,75 ms. Tweede unlock-operatie voltooid op elapsed 44.934,11 ms (5080,68 ms operatietijd), maar bewijs niet voltooid; dus één compleet sample, geen mediane tijd. Tweede create eindigt op 39.853,20 ms.
+- Grote mock-sync: eerste create eindigt op 18.032,87 ms; remote envelope gereed op 24.685,99 ms; mock GET-ready 30.555,08 ms, RSS 3.195.805.696 bytes, external 865.824.431 bytes (arrayBuffers is onderdeel van external). Vijf validatorcalls bereikt, laatste op elapsed 41.800,49 ms; geen complete sample, geen einddigest of mediane tijd. Dit is een mock met volledige JSON/base64-wrapping, niet gemeten netwerk- of native browserperformance.
+- Stage-elapsed begint na imports; 45s-deadline omvat het hele proces. RSS/heap/external zijn momentopnamen; de maxRSS van complete samples is een procespiek. De vergelijker bewaart geselecteerde checkpoints, geen volledige trace. Geen causale toerekening van alle resterende tijd aan één component, geen lagere deadline-eis of minder samples.
+
+### Volgende afgebakende hypothese: private persist-snapshot
+
+Broncontrole op gepinde vault-factory.js 1.10.0 (regels 32–43, 223–237) en D33-head `a0f94e1f1b709e480aabe3f538b43f416d9969b6`: checkedPayload maakt bij opt-in een private snapshot en geeft een afzonderlijke clone aan de validator; persist maakt daarna nog een structuredClone van de teruggegeven snapshot. Bij no-validator retourneert checkedPayload de oorspronkelijke referentie, zodat de persist-clone dan essentieel blijft. D33 gebruikt eveneens createVault in de sessielaag; geen claim dat de geïsoleerde proef de IndexedDB-lifecycle meet.
+
+Lokale Node 22.16.0 modelproef (50.000 vereenvoudigde synthetische events, 6 afwisselende samples per variant, GC vóór iedere sample, deep equality na de timer). Bestaande drie clones mediaan 245,78 ms, alternatief twee clones bij validator / één bij no-validator 150,76 ms (−38,7% in dit model). Zeven assertions per variant toetsen callbackmutatie, achteraf gemuteerde callbackreferentie, input- en outputisolatie, false/throw/Promise-weigering en no-validator-isolatie; alle geslaagd. Alle twaalf sample-uitkomsten gelijk aan input. Model gebruikt vereenvoudigde validator, niet echte Core, geen encryptie/duurzame write/epoch/queued interleavings en geen piekgeheugenbewijs. Geen generieke veiligheidsclaim. Alleen als centrale eigenaar afzonderlijk de private plain-JSON ownership-grens en foutsemantiek bewijst, kan deze hypothese verder worden beproefd: muterende/lekkende callbacks, afwijkende waarden, stale revisions, lock/reset, opeenvolgende pending writes, flush/abort/retry, exact revision-ack, no-validator legacy en D33 lifecycle. Geen hergebruik van validatoruitkomsten, geen wijziging aan Core-pin of runtime.
+
+Governance ondersteunt geïsoleerd synthetisch onderzoek ([Core #83 reactie](https://github.com/Gertjun/PWA-Core/pull/83#issuecomment-7436481075)); D33-eigenaarbevestiging voor centrale vervolgwijziging nog niet vastgesteld. Geen volledige rerun zonder betekenisvolle kandidaat; WP8.3 blijft open (37/48 technisch en formeel, 78,5% gewogen; fase 8 75%). Fase 5 open, fase 9 niet geautoriseerd. Geen merge, release, publicatie of SyncData.
