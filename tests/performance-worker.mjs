@@ -8,7 +8,13 @@ import {performanceFixture,remoteFixture,asOf,scales} from './performance-fixtur
 const [root,size,operation]=process.argv.slice(2);
 const load=p=>import(pathToFileURL(resolve(root,p)).href);
 const {auditHistory}=await load('js/history/projections.js'),{listMedia,mediaFacets}=await load('js/domain/films.js'),{analyzeYear,dashboardSummary}=await load('js/domain/analytics.js'),{merge,migrate}=await load('js/data/foundation.js'),{APP}=await load('js/config.js'),{createVault}=await load('js/core/vault-factory.js'),{createSync}=await load('js/core/sync-factory.js'),{encryptJSON,decryptJSON}=await load('js/core/crypto.js');
-const stage=(message,details={})=>console.error('PERF stage '+JSON.stringify({size,operation,message,...details}));
+// Diagnostic checkpoints only: elapsed process time includes fixture/setup/assertions.
+// Memory values are instantaneous observations, not a sampled peak heap.
+const started=performance.now();
+const stage=(message,details={})=>{
+ const {rss,heapUsed,external,arrayBuffers}=process.memoryUsage();
+ console.error('PERF stage '+JSON.stringify({size,operation,message,elapsedMs:performance.now()-started,rss,heapUsed,external,arrayBuffers,...details}));
+};
 stage('fixture-start');
 const d=performanceFixture(size),remote=['merge','sync'].includes(operation)?remoteFixture(d):null,samples=[],digests=[],sizes=[];
 stage('fixture-ready');
@@ -43,7 +49,7 @@ async function sample(i){
   const previous=globalThis.fetch;let puts=0,uploaded;
   globalThis.fetch=async(_url,init)=>{if(init.method==='PUT'){stage('mock-put-start '+i);puts++;uploaded=JSON.parse(Buffer.from(JSON.parse(init.body).content,'base64').toString());stage('mock-put-decoded '+i);return Response.json({content:{sha:'synthetic-new'}});}stage('mock-get-start '+i);const response=Response.json({sha:'synthetic-incoming',encoding:'base64',content:Buffer.from(JSON.stringify(env)).toString('base64')});stage('mock-get-ready '+i);return response;};
   let ms,outcome;try{const t=performance.now();outcome=await createSync({vault:v,appName:'synthetic'}).syncNow({settings:{owner:'fixture',repo:'fixture',branch:'main',path:'fixture.json',token:'synthetic'},merge:timed('merge',merge),migrate:timed('migrate',migrate),schemaVersion:1});ms=performance.now()-t;}finally{globalThis.fetch=previous;}
-  stage('sync-operation-complete '+i,{operationMs:ms,counts});assert.equal(puts,1);const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);stage('sync-local-digest-verified '+i);assert.equal(snapshotDigest(appOnly(await decryptJSON(uploaded.payload,v.getDataKey()))),hash);return {ms,hash};
+  stage('sync-operation-complete '+i,{operationMs:ms,counts});assert.equal(puts,1);const hash=snapshotDigest(appOnly(v.getData()));assert.equal(hash,expectedDigest);stage('sync-local-digest-verified '+i);assert.equal(snapshotDigest(appOnly(await decryptJSON(uploaded.payload,v.getDataKey()))),hash);stage('sync-upload-digest-verified '+i);return {ms,hash};
  }finally{await v.dispose();}
 }
 for(let i=0;i<3;i++){stage('sample-start '+i);global.gc?.();const x=await sample(i);stage('sample-operation-and-assertions-complete '+i,{operationMs:x.ms});samples.push(x.ms);digests.push(x.hash??digest(x.value));stage('sample-digest-complete '+i);}
