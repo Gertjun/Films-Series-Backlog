@@ -178,3 +178,20 @@ Head 63f2986635116a2202fff919de928bd183677d82, tree c7eddc00e1fbd2c6809982c05353
 Geen gepaarde regressie >10%; normaal sync twee complete samples 13.142,60/12.203,46 ms; derde na negen validatorcalls timeout. Groot unlock twee complete samples 4834,99/4709,81 ms, derde create timeout; groot sync timeout na zes validatorcalls, geen complete sample. Geen mediane tijden voor incomplete scenario's, geen directe causaliteit tussen runners.
 ## 0.36.0
 Volledige audit behoudt schema, alle issues en causaliteit; auditlokale cycle/checkpoint index en reuse watchEvents, geen cache tussen calls. Mutatie-na-audit en reverse-order regressies. F01 negatieve karakterisering bestaande Core zonder validator: prepareSyncData vóór remote GET kan lokaal duurzame wijziging maken; afzonderlijke bewust geïnjecteerde same-SHA dirty toestand kan uploaden zonder decryptRemote. Beide uitsluitend in-memory/mocked, geen productie of acceptatie van afwijking. Nieuwe exacte CI vereist. Centrale T0 #84 F01 blijft open, D33 niet released; geen centrale runtime, andere apps of SyncData. 37/48 technisch/formeel 78,5%; WP8.3/fase 5 open, geen fase 9/merge/publicatie.
+
+
+## CI #52 – 0.36.0 (herbeoordeling 5 december)
+Head `5d804391f7a737df4e502690a0c115492c6d6615`, tree `46e24f0ee1a84379f604e3086ef412e8e8bd4b56`, [CI #52](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47430349485). Werkelijke joblogs: 145381674512 success, 236/236 Node, beide Chromiumstappen, syntax/pin/precache en eerdere versleutelde upgradeproeven groen. F01 negatieve karakterisering #235–236: echte pinned 1.10.0 zonder validator wijzigt lokale syncstate vóór onbekende markerweigering; bewust geïnjecteerde same-marker-SHA dirty toestand kan uploaden zonder decrypt. Geen claim dat die tweede toestand regulier bereikbaar is; geen live transport. AC4 blijft geblokkeerd, geen acceptatie van afwijking.
+Performancejob 145381675234 failure; 18/21 kandidaat voltooid, 13 gepaarde digests gelijk, 5 kandidaat-only, 3 beide timeout. Mediane ms 0.27.0 / 0.36.0:
+| Operatie | Klein | Normaal | Groot |
+|---|---:|---:|---:|
+| Audit | 45,77 / 34,61 | 573,73 / 671,38 | 2510,01 / 2076,50 |
+| Filter | 7,40 / 1,94 | 70,97 / 18,68 | 350,51 / 84,00 |
+| Dashboard | 65,46 / 43,39 | timeout / 523,85 | timeout / 2222,94 |
+| Jaaranalyse | 206,35 / 53,03 | 4357,36 / 778,99 | timeout / 3509,57 |
+| Merge | 187,79 / 85,65 | timeout / 1076,04 | timeout / 5025,39 |
+| Unlock | 117,63 / 115,60 | 1137,04 / 848,79 | timeout / timeout |
+| Mock sync | 1053,03 / 862,79 | timeout / timeout | timeout / timeout |
+
+Normale audit +17,02% (boven 10% reviewgrens; oorzaak onbekend, geen acceptatie of veronderstelde runner-ruis). Normaal sync twee samples 12574,07/11606,65 ms, groot unlock twee samples 4374,79/4191,40 ms, groot sync geen complete sample; geen medianen voor incomplete runs. Grote envelope 149.973.584 bytes. D33 PR #83 M3e head bd94d85041648ffcbf432026d855a501f0c72424 run 47430717775 success, M3f reset en M4/M5 open volgens PR, nog niet officieel released. Multipart T0 PR #84 AC4 FAIL, onafhankelijk ontwerp/securityreview open. Geen verlenging 45s, minder samples, Corefork of bypass.
+**Vervolgkeuze (werkvolgorde, geen criteriumwijziging):** eerst normale audit regressie gericht onderzoeken op exact 0.36.0 versus voorganger en baseline, inclusief indexallocatie en negatieve historiegevallen. Geen blinde rerun van volledige matrix zonder nieuwe hypothese; normale/grote sync en grote unlock blijven open en centrale opslag/transportpoorten blijven afzonderlijk. Geen fase 9, merge of publicatie. 37/48 technisch/formeel, 78,5%; fase 8 75%.
