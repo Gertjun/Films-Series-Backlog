@@ -43,6 +43,11 @@ function titleProjection(events,ci,conflicts){
  return {valid:statuses.every(s=>TITLE_STATUSES.includes(s))&&same(priority)&&same(removal),status:same(statuses)?statuses[0]:null,statuses,statusHeads:statusHeads.map(e=>e.id).sort(compareId),priority:priority[0],removedAt:removal[0]};
 }
 function watchProjection(events,ci){
+ // Structural validation proved this graph acyclic. A sole recorded event
+ // is therefore its own causal maximum.
+ if(events.length===1&&events[0].kind==='watchRecorded'){
+  return {...watchValue(events[0]),voided:false};
+ }
  const roots=events.filter(e=>e.kind==='watchRecorded');
  if(roots.length!==1)return null;
  for(const e of events.filter(e=>e.kind!=='watchRecorded')){
@@ -124,8 +129,13 @@ export function auditHistory(data){
   const started=cycleEvents.find(e=>e.kind==='watchCycleStarted');
   const episodeOrigin=(byEntity.get(r.episodeId)??[]).find(e=>e.kind==='episodeAdded');
   if(episodeOrigin&&(!recorded||!ci.precedes(episodeOrigin.id,recorded.id)))bad('watchEpisodeCausality',r.id);
-  const before=recorded?ci.maxima(cycleEvents.filter(e=>ci.precedes(e.id,recorded.id))):[];
-  if(!recorded||!started||!ci.precedes(started.id,recorded.id)||before.length!==1||!['watchCycleStarted','watchCycleReopened'].includes(before[0].kind))bad('watchCycleEvidence',r.id);
+  if(!recorded||!started||!ci.precedes(started.id,recorded.id))bad('watchCycleEvidence',r.id);
+  else if(cycleEvents.length>1){
+   // Once the sole start is a proven ancestor, it is the only possible
+   // maximum. A lifecycle with any other evidence still needs DAG analysis.
+   const before=ci.maxima(cycleEvents.filter(e=>ci.precedes(e.id,recorded.id)));
+   if(before.length!==1||!['watchCycleStarted','watchCycleReopened'].includes(before[0].kind))bad('watchCycleEvidence',r.id);
+  }
   const p=watchProjection(events,ci);
   if(!p||!equal(p,pick(r,[...watchKeys,'voided'])))bad('watchProjection',r.id);
  }

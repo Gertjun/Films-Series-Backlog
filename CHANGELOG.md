@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- De historie-audit voert minder graafwerk uit wanneer een kijkregistratie alleen haar oorspronkelijke event heeft of haar kijkronde alleen een start-event. De koppeling met de causale voorganger blijft verplicht.
+
 ## 0.37.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Minder tijdelijke allocaties bij de structurele controle van kijkregistraties en historische events. De bestaande validatie- en synchronisatiepoorten blijven gelden.

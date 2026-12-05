@@ -126,3 +126,14 @@ test('audit-local evidence indices do not retain stale results across calls',()=
  const reordered=structuredClone(d);reordered.events.reverse();
  assert.deepEqual(auditHistory(reordered),auditHistory(d));
 });
+
+test('a sole cycle start must still be a causal ancestor of a recorded watch',()=>{
+ const d=performanceFixture('small');
+ const watch=d.watchRecords.find(r=>r.episodeId===null);
+ const recorded=d.events.find(e=>e.entityId===watch.id);
+ const titleAdded=d.events.find(e=>e.aggregateId===watch.titleId&&e.kind==='titleAdded');
+ assert.ok(auditHistory(d).valid);
+ recorded.parentEventIds=[titleAdded.id];
+ assert.ok(validatePayload(d));
+ assert.ok(auditHistory(d).issues.some(i=>i.code==='watchCycleEvidence'&&i.id===watch.id));
+});
