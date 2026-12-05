@@ -96,3 +96,5 @@ CI #51 0.35.0 test-only: 233/233 Node, beide Chromiumstappen, zeven validated ma
 
 
 CI #52 0.36.0 op 5d804391f7a737df4e502690a0c115492c6d6615, tree 46e24f0ee1a84379f604e3086ef412e8e8bd4b56: [CI](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47430349485) 236/236 Node en beide Chromiumstappen groen; beide F01 negatieve karakteriseringen bevestigen beperking (same-SHA met geïnjecteerde metadata). Performance rood 18/21, 13 gepaarde gelijke digests, normale audit +17,02% review open, drie timeouts. D33 M3e groen maar nog geen release, multipart AC4 FAIL. 37/48 technisch/formeel 78,5%; fase 8 75%. Geen nieuwe acceptatie, fase 5 open, geen fase 9, merge of publicatie. Vervolg eerst gerichte auditregressiediagnose, zie fase 8.
+
+Auditdiagnose en integrale CI op c86b84eb61a934949d42f928f097c66432f5c789: 27 diagnostische samples groen, 236/236 Node, 18/21 performance; auditregressie niet gereproduceerd, drie timeouts blijven. Zie fase 8 voor bewijs. 37/48, 78,5%, fase 8 75%.
