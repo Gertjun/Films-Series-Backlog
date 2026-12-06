@@ -110,7 +110,6 @@ export function validateDomain(data){
  for(const r of data.watchRecords){const t=title(r.titleId);if(!t||!sameCycle(r.cycleId,r.titleId)||(t.type==='movie'?r.episodeId!==null:r.episodeId===null||episodeTitle(r.episodeId)!==r.titleId)||(r.serviceId!==null&&!has(I.streamingServices,r.serviceId)))return false;}
  for(const r of data.ratings)if(!title(r.titleId)||(r.cycleId!==null&&!sameCycle(r.cycleId,r.titleId)))return false;
  for(const r of data.collectionMembers)if(!title(r.titleId)||!has(I.collections,r.collectionId))return false;
- const children=new Map(),indegree=new Map(),queue=[];
  for(const e of data.events){
   const global=one(e.kind,['dataImported','historyCheckpointCreated']);
   const collectionEvent=COLLECTION_EVENT_KINDS.includes(e.kind),serviceEvent=SERVICE_EVENT_KINDS.includes(e.kind);
@@ -136,17 +135,30 @@ export function validateDomain(data){
    else return false;
   }
   if(global&&Object.hasOwn(p,'frontierIds')&&(!p.frontierIds.every(id=>has(I.events,id))||p.frontierIds.includes(e.id)))return false;
-  if(e.parentEventIds.length===0)queue.push(e.id);
-  else indegree.set(e.id,e.parentEventIds.length);
-  for(const parent of e.parentEventIds){if(!has(I.events,parent))return false;if(!children.has(parent))children.set(parent,[]);children.get(parent).push(e.id);}
+  for(const parent of e.parentEventIds)if(!has(I.events,parent))return false;
  }
- // Iterative cycle detection; no wall-clock ordering assumptions.
- for(let i=0;i<queue.length;i++){
-  const dependents=children.get(queue[i]);
-  if(!dependents)continue;
-  for(const child of dependents){const n=indegree.get(child)-1;indegree.set(child,n);if(n===0)queue.push(child);}
+ // Walk existing parent edges with an explicit stack. Only an edge to
+ // a currently active ancestor is a cycle, regardless of record order.
+ const complete=new Set(),visiting=new Set(),stack=[];
+ for(const event of data.events){
+  if(complete.has(event.id))continue;
+  stack.push({event,nextParent:0});
+  visiting.add(event.id);
+  while(stack.length){
+   const frame=stack[stack.length-1],{id,parentEventIds}=frame.event;
+   if(frame.nextParent===parentEventIds.length){
+    visiting.delete(id);
+    complete.add(id);
+    stack.pop();
+    continue;
+   }
+   const parent=parentEventIds[frame.nextParent++];
+   if(complete.has(parent))continue;
+   if(visiting.has(parent))return false;
+   visiting.add(parent);
+   stack.push({event:I.events.get(parent),nextParent:0});
+  }
  }
- if(queue.length!==data.events.length)return false;
  for(const c of data.historyConflicts)if((c.aggregateId!==null&&!title(c.aggregateId))||!c.eventIds.every(id=>has(I.events,id))||(c.resolutionEventId!==null&&(I.events.get(c.resolutionEventId)?.kind!=='conflictResolved'||I.events.get(c.resolutionEventId)?.payload.conflictId!==c.id)))return false;
  return true;
 }

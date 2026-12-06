@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- De structurele historiecontrole loopt door de bestaande ouderrelaties met een expliciete stapel. De controle blijft iteratief, accepteert elke geldige eventvolgorde en weigert ontbrekende ouders en cycli.
+
 ## 0.38.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De historie-audit voert minder graafwerk uit wanneer een kijkregistratie alleen haar oorspronkelijke event heeft of haar kijkronde alleen een start-event. De koppeling met de causale voorganger blijft verplicht.

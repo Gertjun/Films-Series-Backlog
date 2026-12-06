@@ -263,3 +263,16 @@ D33-kandidaat `78e0d9b83e387addd45c5c0bb8eb64675c977045` (tree `39b5db83e08190b0
 De [T0-bronbeoordeling](https://github.com/Gertjun/PWA-Core/pull/84#issuecomment-7436398326) en het [herstelmodel](https://github.com/Gertjun/PWA-Core/pull/84#issuecomment-7436490996) gelden voor ontwerp `b62cbcbe373ecfbe3557ddf85d62d7d5bf975a65`. AC4 blijft geblokkeerd voor in-place migratie met oude schrijvers. AC2 en AC3 vereisen bewijs dat de publicatie-intent een D33-heropening overleeft en destructieve acties blokkeert tot een geauthenticeerde, duurzaam opgeslagen hersteluitkomst. AC1 en AC5–AC7 houden hun eigen bewijsvereisten. Onafhankelijke menselijke beveiligingsbeoordeling en ontwerpacceptatie blijven open.
 
 De [Governance-brontoets](https://github.com/Gertjun/PWA-Core/pull/83#issuecomment-7439890689) bevestigt de extra clone op de validatorroute. De negatieve controle met een SharedArrayBuffer-view laat zien dat het model alleen onder een bewezen JSON-contract conclusies over eigendom kan dragen. Op het actuele D33-head gebruikt `persist` nog steeds `structuredClone(checkedPayload(data))`. Bewijs eerst het domein van álle toegelaten ingressroutes, inclusief legacy zonder validator, en behoud callbackisolatie, foutvolgorde, revisie-ack en sessiegrenzen. Een centrale runtimeproef wacht op bevestiging door de D33-eigenaar.
+
+### v0.39.0 – structurele controle van ouderrelaties
+
+De structurele kluisvalidator doorloopt de bestaande ouderrelaties met een expliciete stapel. Een ouder die nog op de huidige stapel staat bewijst een cyclus. Afgeronde ouders kunnen worden gedeeld. Een afzonderlijke index van kinderen en kaart van inkomende relaties zijn daarmee overbodig. De bestaande inhoudelijke en causale controles blijven actief. De regressieproef controleert gedeelde ouders, een omgekeerde keten van 12.000 events, een cyclus en een ontbrekende ouder.
+
+Lokale Node 24.22.3-proef met zes afwisselende runs per variant, dezelfde synthetische fixtures en GC vóór iedere meting. Mediane duur van alleen `validateDomain`, in ms:
+
+| Schaal | Oorspronkelijke eventvolgorde, basis → kandidaat | Omgekeerde volgorde, basis → kandidaat |
+|---|---:|---:|
+| Normaal | 225,5 → 198,5 | 300 → 251,5 |
+| Groot | 1807 → 1580,5 | 1388 → 1242,5 |
+
+Lokaal zijn 239 Node-tests geslaagd, evenals de Core-pincontrole (21 bestanden) en precachecontrole (65 entries). Dit meet geen piekgeheugen of integrale syncduur. De onafhankelijke schaalpoort behoudt drie samples per scenario binnen 45 s, inclusief de bestaande digest- en uitkomstcontroles.

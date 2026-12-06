@@ -26,3 +26,23 @@ test('structural validation checks reused and distinct instants and unsorted cau
  first.parentEventIds=[root.id];
  assert.equal(validateDomain(data),true);
 });
+
+test('structural parent walk accepts shared ancestors and a deep reversed chain',()=>{
+ const data=performanceFixture([4,6,32]);
+ const title=data.mediaTitles[0];
+ const root=data.events.find(event=>event.aggregateId===title.id);
+ const events=Array.from({length:12000},(_,i)=>({
+  ...root,
+  id:'60000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+  kind:'statusChanged',
+  payload:{status:'backlog'},
+  parentEventIds:[i===0?root.id:'60000000-0000-4000-8000-'+String(i).padStart(12,'0')]
+ }));
+ events[2].parentEventIds=[events[1].id,events[0].id];
+ data.events=[...events].reverse().concat(data.events);
+ assert.equal(validateDomain(data),true);
+ events[0].parentEventIds=[events.at(-1).id];
+ assert.equal(validateDomain(data),false);
+ events[0].parentEventIds=['70000000-0000-4000-8000-000000000001'];
+ assert.equal(validateDomain(data),false);
+});
