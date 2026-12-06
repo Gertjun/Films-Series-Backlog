@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {APP} from '../js/config.js';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,join} from 'node:path';
@@ -64,12 +65,12 @@ try{
  await page.locator('#update-banner').waitFor();
  await Promise.all([page.waitForEvent('framenavigated',{predicate:f=>f===page.mainFrame()}),page.locator('#update-btn').click()]);
  await page.waitForLoadState('load');
- await page.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.38.0');
+ await page.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await locked();
  await unlock();
  const state=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');let d=v.getData();if(d.stage!=='domain')throw Error('migration missing');d=applyCommand(d,{type:'initializeHistory'}).data;const added=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Upgrade fixture'});d=applyCommand(added.data,{type:'editTitle',titleId:added.entityId,runtimeMinutes:90}).data;const collection=applyCommand(d,{type:'addCollection',name:'Upgrade collection'});d=applyCommand(collection.data,{type:'archiveCollection',collectionId:collection.entityId}).data;const t=applyCommand(d,{type:'addTitle',mediaType:'series',title:'Upgrade series'}),s=applyCommand(t.data,{type:'addSeason',titleId:t.entityId,number:1,special:false});d=applyCommand(s.data,{type:'addEpisode',seasonId:s.entityId,number:1,releaseDay:'2020-01-01'}).data;d=applyCommand(d,{type:'setSeriesLifecycle',titleId:t.entityId,state:'ended'}).data;d=applyCommand(d,{type:'confirmSeriesCatalog',titleId:t.entityId,timeZone:'UTC',confirm:true}).data;d=applyCommand(d,{type:'correctEpisode',episodeId:d.episodes[0].id,runtimeMinutes:50}).data;await v.setData(d);await v.flush();return {events:d.events.map(e=>e.id).sort(),wrapping:v.getEnvelope().wrappedKey};});
  const keys=await page.evaluate(()=>caches.keys());
- assert.ok(keys.includes('shell:/films/:0.38.0'));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
+ assert.ok(keys.includes('shell:/films/:'+APP.version));assert.ok(keys.includes('shell:/other/:fixture'));assert.ok(!keys.includes('shell:/films/:0.2.0'));
  await page.locator('#btn-lock').click();await locked();
  await ctx.setOffline(true);await page.reload();await locked();await unlock();
  assert.deepEqual(await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().events.map(e=>e.id).sort()),state.events);
@@ -105,7 +106,7 @@ try{
  const prior=await q.evaluate(async()=>{const v=await import('./js/core/vault.js'),{applyFilmAction}=await import('./js/domain/films.js');const a=applyFilmAction(v.getData(),{type:'addMovie',title:'Prior film'});const b=applyFilmAction(a.data,{type:'addMovieToCollection',titleId:a.entityId,name:'Prior collection'});await v.setData(b.data);await v.flush();return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});
  await q.locator('#btn-lock').click();await q.locator('#screen-lock').waitFor();
  await q.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
- root='.';await q.reload();await q.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.38.0');
+ root='.';await q.reload();await q.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await q.locator('#form-unlock [name=password]').fill(password);await q.locator('#form-unlock [type=submit]').click();await q.locator('#screen-app').waitFor();
  const actual=await q.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});assert.deepEqual(actual,prior);
  await q.locator('.app-nav-btn[data-screen=library]').click();await q.locator('#collection-manager summary').click();await q.locator('[data-collection-id]').waitFor();q.once('dialog',d=>d.accept());await q.getByRole('button',{name:'Collectie archiveren'}).click();
@@ -129,7 +130,7 @@ try{
  });
  await z.locator('#btn-lock').click();await z.locator('#screen-lock').waitFor();
  await z.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
- root='.';await z.reload();await z.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.38.0');
+ root='.';await z.reload();await z.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await z.locator('#form-unlock [name=password]').fill(password);await z.locator('#form-unlock [type=submit]').click();await z.locator('#screen-app').waitFor();
  const upgraded=await z.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey,settings:await v.getDeviceSettings()};});
  assert.deepEqual(upgraded,oldState);
@@ -149,7 +150,7 @@ try{
  });
  await sp.locator('#btn-lock').click();await sp.locator('#screen-lock').waitFor();
  await sp.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
- root='.';await sp.reload();await sp.waitForFunction(async()=> (await import('./js/config.js')).APP.version==='0.38.0');
+ root='.';await sp.reload();await sp.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await sp.locator('#form-unlock [name=password]').fill(password);await sp.locator('#form-unlock [type=submit]').click();await sp.locator('#screen-app').waitFor();
  assert.deepEqual(await sp.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};}),{data:legacyService.data,wrapped:legacyService.wrapped});
  await sp.locator('.app-nav-btn[data-screen=library]').click();await sp.locator('#service-manager summary').click();sp.once('dialog',d=>d.accept());await sp.getByRole('button',{name:'Kijkdienst archiveren'}).click();
