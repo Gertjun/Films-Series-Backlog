@@ -1,7 +1,7 @@
 # Films & Series Backlog
-Persoonlijke versleutelde film- en seriebibliotheek. Nederlandse, frameworkloze PWA op officiële Core v1.10.0. Ontwikkelkandidaat v0.38.0 is ongepubliceerd.
+Persoonlijke versleutelde film- en seriebibliotheek. Nederlandse, frameworkloze PWA op officiële Core v1.10.0. Ontwikkelkandidaat v0.39.0 is ongepubliceerd.
 
-De runtimebasis blijft v0.38.0 op `299177c9368d46a50fc2227d41e7ac635bda5ad9`. De nieuwste diagnose draait op testcommit `f992e4e6a7cd1eea0d0fac4af32e33c9b7633edf` (tree `9098f171ea6bc2884db8c89ea9612de065c4952e`). [CI #58](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219469) bevestigt 238/238 Node en beide Chromium-proeven. De performancejob bleef rood met 18/21 scenario’s en 13 gelijke gepaarde digests. Normale mock-sync kwam op 2/3 complete samples, grote unlock op 1/3 en grote mock-sync op 0/3 binnen 45 s per proces. De [auditdiagnose](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219478) bevestigt gelijke digests voor de gecontroleerde geldige en negatieve gevallen.
+v0.39.0 op `a1dbb03732c3fa1ea6bb9c73d85cf025e8c0d009`, tree `dacb43cb3bf95a2a4f0c653fe6b7bf3cbeb7b4db`: [CI #61](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47626834815) bevestigt 239/239 Node en beide Chromium-proeven. De schaaljob is rood met 19/21 volledige scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync: 3/3 volledige samples, mediaan 9,85 s operatietijd. Grote unlock: 2/3 en grote mock-sync: 0/3 binnen de bestaande procesgrens van 45 s. WP8.3 blijft technisch en formeel open.
 
 WP8.3 staat technisch en formeel open. Fase 8 staat op 75% en het programma op 37/48 werkpakketten en 78,5% gewogen, zowel technisch als formeel. Fase 5 blijft open met gesloten live providerpoort. De overige faseacceptaties staan in de roadmap. Gebruik synthetische gegevens tot releaseacceptatie.
 

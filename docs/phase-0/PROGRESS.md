@@ -101,7 +101,7 @@ Auditdiagnose en integrale CI op c86b84eb61a934949d42f928f097c66432f5c789: 27 di
 
 0.37.0-kandidaat voor WP8.3 met structurele validatieoptimalisatie, aanvullende negatieve regressie en D33-integratievoorwaarden. Synthetische lokale Node-run 237/237 groen. Zie fase 8 voor diagnose en Core-afhankelijkheden. Exacte onafhankelijke integrale validatie blijft vereist. 37/48 technisch en formeel, 78,5% totaal en fase 8 75%.
 
-## Actuele stand WP8.3
+## WP8.3 – v0.38.0
 
 De runtimebasis blijft v0.38.0 op `299177c9368d46a50fc2227d41e7ac635bda5ad9`. De nieuwste diagnose draait op testcommit `f992e4e6a7cd1eea0d0fac4af32e33c9b7633edf` (tree `9098f171ea6bc2884db8c89ea9612de065c4952e`). [CI #58](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219469) bevestigt 238/238 Node en beide Chromium-proeven. De performancejob bleef rood met 18/21 scenario’s en 13 gelijke gepaarde digests. Normale mock-sync kwam op 2/3 complete samples, grote unlock op 1/3 en grote mock-sync op 0/3 binnen 45 s per proces. De [auditdiagnose](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219478) bevestigt gelijke digests voor de gecontroleerde geldige en negatieve gevallen.
 
@@ -112,3 +112,9 @@ De runtimebasis blijft v0.38.0 op `299177c9368d46a50fc2227d41e7ac635bda5ad9`. De
 | Totaal | 37/48, 78,5% gewogen | 37/48, 78,5% gewogen |
 
 Zie [fase 8](../phase-8.md) voor de kandidaat en [D33-integratievoorbereiding](../phase-8/d33-integration.md) voor de afzonderlijke afhankelijkheden.
+
+## Actuele stand WP8.3 – v0.39.0
+
+v0.39.0 op `a1dbb03732c3fa1ea6bb9c73d85cf025e8c0d009`, tree `dacb43cb3bf95a2a4f0c653fe6b7bf3cbeb7b4db`: [CI #61](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47626834815) bevestigt 239/239 Node en beide Chromium-proeven. De schaaljob is rood met 19/21 volledige scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync: 3/3 volledige samples, mediaan 9,85 s operatietijd. Grote unlock: 2/3 en grote mock-sync: 0/3 binnen de bestaande procesgrens van 45 s. WP8.3 blijft technisch en formeel open.
+
+Fase 8 staat technisch en formeel op 75%. Het programma staat technisch en formeel op 37/48 werkpakketten en 78,5% gewogen. Zie de [fase-8-validatie](../phase-8.md).
