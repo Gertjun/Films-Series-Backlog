@@ -286,3 +286,32 @@ CI draaide op merge-ref `f82d50f010149f33e583bcb6fd18ff9feb706c44` met dezelfde 
 De oude en nieuwe structurele validator gaven dezelfde uitslag op 4.096 synthetische oudergrafen (543 geaccepteerd, 3.553 afgewezen). De lokale volledige grote audit had gelijke positieve en negatieve digests en in twee omgekeerd geordende vergelijkingen een procespiek van 1.118.108–1.154.560 KiB voor v0.38.0 en 1.018.356–1.045.972 KiB voor v0.39.0. De auditmedianen overlapten (2,12–2,33 s versus 2,15–2,16 s). Dit is lokaal auditbewijs. Opslag-, native en transportcapaciteit vereisen afzonderlijk bewijs.
 
 De browserversieverwachtingen volgen de appconfiguratie; de versies van oude upgrade-fixtures zijn expliciet gepind. De tussenrun na die aanpassing strandde op een afgekapt bestand. CI #61 bevestigt de herstelde scripts en de upgradeproeven. Core [D33 #83](https://github.com/Gertjun/PWA-Core/pull/83) blijft concept; de officiële Core-release is v1.11.0 en Films gebruikt v1.10.0. Het transportontwerp blijft bij [Core #84](https://github.com/Gertjun/PWA-Core/pull/84). Technisch en formeel: fase 8 75%, totaal 37/48 werkpakketten en 78,5% gewogen.
+
+
+### Gerichte vervolgdiagnose – 6 december, v0.39.0 ongewijzigd
+
+De actuele bron op `2a3d603dbfe2a7984fb5733e0af8dadcd1700f99` is gelezen. Drie afgebakende varianten zijn uitsluitend in een geïsoleerde V8-uitvoeromgeving vergeleken met de exacte `js/data/validation.js` en `js/data/schema.js` (imports/exports verwijderd voor de lokale functiebundel, één voorgestelde wijziging per variant) en de bestaande normale `tests/performance-fixture.mjs` (1.000 titels, 10.000 afleveringen, 30.000 events). Afwisselende volgorde, Date.now, geen expliciete GC of Node-versie-/piekgeheugenbewijs. De getallen zijn alleen gerichte validatorindicaties, niet vergelijkbaar met de onafhankelijke Node-schaalpoort.
+
+| Hypothese | Baseline samples (ms) | Variant samples (ms) | Mediaan basis → variant | Uitkomst |
+|---|---|---|---|---|
+| `dense` en `exact`: expliciete loops i.p.v. every, dezelfde checks | 520/442/425/481/484/447 | 473/458/431/496/498/488 | 464 → 480,5 | Niet opnemen |
+| `eventDates`: vergelijk recordedAt met ISO-weergave van vooraf gecontroleerde createdAt, exact 24 tekens, behoud dateFields | 480/495/453/470/426/434 | 432/449/422/460/443/439 | 461,5 → 441 | Kleine indicatie (−4,4%), geen integrale schaalwinst bewezen |
+| `exact`: volgorde-fastpath met oorspronkelijke hasOwn-fallback, originele veldvolgorde | 550/439/439/445 | 509/474/503/445 | 442 → 488,5 | Niet opnemen |
+| Zelfde volgorde-fastpath, omgekeerde veldvolgorde per record | 463/439/439/442 | 439/447/495/505 | 440,5 → 471 | Niet opnemen |
+
+Alle geldige fixtures werden geaccepteerd. Bij de datumvariant verwierpen beide validators dezelfde negen negatieve varianten van recordedAt (null, undefined, ontbrekende milliseconden, offset, afwijkende milliseconde, ongeldige kalenderdatum, afwijkende case, uitgebreid jaar en trailing newline). Geen volledige equivalentie-, browser-, heap- of operationele syncproef. Datumoptimalisatie niet opnemen zonder aantoonbaar integraal voordeel; de eerdere datumproef gaf evenmin voldoende schaalsignaal. Geen runtime- of testcode gewijzigd.
+
+**Heranalyse van onafhankelijk logbewijs:** [CI #61, performancejob 146010191022](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47626834815/job/146010191022), kandidaat `a1dbb03732c3fa1ea6bb9c73d85cf025e8c0d009`. De uitgegeven laatste en voltooide checkpoints zijn opnieuw gededupliceerd en op verstreken procestijd gesorteerd. Correctie op eerdere samenvatting: de zevende validatorcall van grote sync eindigt op 39,206 s; de eerste migrate-hook eindigt op 41,624 s, niet de zevende validatorcall.
+
+| Groot scenario | Checkpoint / fase | Verstreken procesduur of faseverschil |
+|---|---|---:|
+| Unlock sample 1 | create gereed / unlock gereed / bewijs gereed | 12,006 / 15,909 / 17,244 s |
+| Unlock sample 2 | create gereed / unlock gereed / bewijs gereed | 28,239 / 32,073 / 33,369 s |
+| Unlock sample 3 | create-start → create gereed | 33,489 → 44,488 s (10,999 s) |
+| Unlock | Eerste twee gemeten unlock-operaties | 3,903 / 3,834 s |
+| Sync sample 1 | create gereed / remote envelope gereed / mock GET gereed | 13,866 / 18,662 / 23,047 s |
+| Sync sample 1 | validatorcall 7 gereed / migrate 1 gereed | 39,206 / 41,624 s |
+| Sync sample 1 | zeven gemeten validatorhooks samen, incl. twee tijdens create | circa 11,939 s |
+| Sync sample 1 | RSS-observatie bij mock GET gereed | 2.945 MiB |
+
+De grote unlock loopt vooral tegen cumulatieve voorbereiding, operationele tijd en digestbewijs aan; de derde create alleen neemt vrijwel de laatste 11 s in beslag. De grote sync besteedt vóór syncNow al circa 18,7 s aan fixture, referentiebewijs, create en remote envelope. De resterende 26,3 s omvatten de sync en het uitkomstbewijs. Geen volledige sample en geen operatiemediaan afleiden. Hookmetingen zijn niet het totale procesbudget of gegarandeerd exclusief; RSS is een checkpoint (geen piek, rendererheap of native apparaatlimiet). De uitkomsten onderbouwen de bestaande centrale onderzoeksvraag: meet snapshotkopieën, crypto/serialisatie, durable create/reopen en reconciliatie afzonderlijk in de echte integratie, zonder vereenvoudiging van fixtures, digestbewijs, drie samples of 45 s. Zie [D33-integratie](phase-8/d33-integration.md). D33 #83 en multipart #84 bij herpeiling ongewijzigd; centrale schrijfeigenaar nog niet bevestigd voor de performanceproef. Geen extra CI zonder betekenisvolle runtimekandidaat. WP8.3 open, fase 8 75%, totaal 37/48 en 78,5% technisch en formeel. Geen fase 9, release, merge, SyncData of versoepeling.
