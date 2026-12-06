@@ -103,7 +103,7 @@ Auditdiagnose en integrale CI op c86b84eb61a934949d42f928f097c66432f5c789: 27 di
 
 ## Actuele stand WP8.3
 
-0.38.0, commit `299177c9368d46a50fc2227d41e7ac635bda5ad9`, tree `978ca4339b7963dc8ffe79176fbaf72c63ce5b8f`: [CI #57](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47506998397) job 145633465909 groen (238/238 Node en beide Chromium-proeven). Performancejob 145633465641 rood: 18/21 scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync en grote unlock haalden elk twee van drie samples, grote mock-sync nul binnen de ongewijzigde procesgrens van 45 s.
+De runtimebasis blijft v0.38.0 op `299177c9368d46a50fc2227d41e7ac635bda5ad9`. De nieuwste diagnose draait op testcommit `f992e4e6a7cd1eea0d0fac4af32e33c9b7633edf` (tree `9098f171ea6bc2884db8c89ea9612de065c4952e`). [CI #58](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219469) bevestigt 238/238 Node en beide Chromium-proeven. De performancejob bleef rood met 18/21 scenario’s en 13 gelijke gepaarde digests. Normale mock-sync kwam op 2/3 complete samples, grote unlock op 1/3 en grote mock-sync op 0/3 binnen 45 s per proces. De [auditdiagnose](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47519219478) bevestigt gelijke digests voor de gecontroleerde geldige en negatieve gevallen.
 
 | Scope | Technisch | Formeel |
 |---|---|---|
