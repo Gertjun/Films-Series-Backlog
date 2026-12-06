@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 18045)
-Total output lines: 786
-
 import assert from 'node:assert/strict';
 import {APP} from '../js/config.js';
 import { readFile } from 'node:fs/promises';
@@ -357,7 +354,79 @@ try {
   await page.locator('#series-collection-existing [name=collectionId]').selectOption(collectionId);
   await page.locator('#series-collection-existing [type=submit]').click();
   await page.waitForFunction(async()=>{const d=(await import('./js/core/vault.js')).getData();return d.collectionMembers.length===2;});
-  await page.locator('#series-filters [name=c…2045 tokens truncated…or('.analysis-table tbody tr').count()>0);
+  await page.locator('#series-filters [name=collection]').selectOption(collectionId);
+  assert.equal(await page.locator('#series-list [data-series-id]').count(),1);
+  await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
+  await page.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
+  await page.reload();await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();await page.locator('#screen-app').waitFor();
+  const uiState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline film gewijzigd');return {favorite:t.favorite,notes:t.notes,priority:t.priority,status:t.status,watches:d.watchRecords.filter(r=>r.titleId===t.id).length,rating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId===null).score,cycleRating:d.ratings.find(r=>r.titleId===t.id&&r.cycleId!==null).score,corrected:d.watchRecords.some(r=>r.titleId===t.id&&r.durationMinutes===91&&r.effectiveAt==='2026-11-30'),membership:d.collectionMembers.some(m=>m.titleId===t.id&&m.active===true),collectionRestored:d.collections.some(c=>c.name==='Renamed synthetic collection'&&c.archived===false),metadata:t.runtimeMinutes===96&&t.releaseYear===2020&&t.alternativeTitles[0]==='Alternate offline fixture'};});
+  assert.deepEqual(uiState,{favorite:true,notes:'Synthetische notitie',priority:4,status:'watched',watches:2,rating:0,cycleRating:8.5,corrected:true,membership:true,collectionRestored:true,metadata:true});
+  const seriesState=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData(),t=d.mediaTitles.find(t=>t.title==='Offline serie');return {watches:d.watchRecords.filter(w=>w.titleId===t.id).length,cycles:d.watchCycles.filter(c=>c.titleId===t.id).length,episodes:d.episodes.length,estimated:d.watchRecords.some(w=>w.titleId===t.id&&w.durationSource==='estimate'&&w.durationMinutes===45),unknown:d.watchRecords.filter(w=>w.titleId===t.id).every(w=>w.effectiveAt===null)};});
+  assert.deepEqual(seriesState,{watches:3,cycles:1,episodes:3,estimated:true,unknown:true});
+  const beforeServices=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
+  assert.equal(beforeServices.watches.filter(w=>w.serviceId===serviceId).length,4);
+  await page.locator('.app-nav-btn[data-screen=library]').click();
+  if(!await page.locator('#service-manager').evaluate(e=>e.open))await page.locator('#service-manager summary').click();
+  const serviceRow=page.locator('[data-service-id="'+serviceId+'"]');
+  await serviceRow.locator('[name=subscription]').uncheck();
+  await serviceRow.getByRole('button',{name:'Abonnementsstatus opslaan'}).click();
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].subscription===false);
+  confirmText='';await serviceRow.getByRole('button',{name:'Kijkdienst archiveren'}).click();
+  assert.match(confirmText,/Dienst archiveren.*kijkmomenten blijven behouden/i);
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
+  const afterArchive=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
+  assert.deepEqual(afterArchive.watches,beforeServices.watches);assert.deepEqual(afterArchive.events.slice(0,beforeServices.events.length),beforeServices.events);
+  await page.locator('#film-filters [name=service]').selectOption(serviceId);
+  assert.equal(await page.locator('#film-list .film-row').count(),1);
+  await page.locator('#film-list .film-row').click();
+  assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),0);
+  assert.ok(await page.locator('[data-watch-id]').filter({hasText:'Synthetische kijkdienst (NL) · gearchiveerd'}).count());
+  await page.locator('#series-filters [name=service]').selectOption(serviceId);
+  assert.equal(await page.locator('#series-list [data-series-id]').count(),1);
+  const knownWatch=afterArchive.watches.find(w=>w.episodeId===null&&w.serviceId===serviceId);
+  const watchRow=page.locator('[data-watch-id="'+knownWatch.id+'"]');
+  await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
+  assert.equal(await watchRow.locator('[name=serviceId]').inputValue(),serviceId);
+  await watchRow.locator('[name=serviceId]').selectOption('');
+  await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
+  await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
+  const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id);},knownWatch.id);
+  assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
+  await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
+  await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
+  await watchRow.locator('[name=serviceId]').selectOption(serviceId);
+  await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
+  await page.waitForFunction(async ({id,serviceId})=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===serviceId,{id:knownWatch.id,serviceId});
+  confirmText='';await serviceRow.getByRole('button',{name:'Kijkdienst herstellen'}).click();
+  assert.match(confirmText,/Dienst opnieuw beschikbaar maken/i);
+  await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===false);
+  assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),1);
+  console.log('PASS: offline manual service registry, film/bulk/episode assignments, historical service filter, archive and restore');
+  console.log('PASS: offline series catalog, atomic bulk logging, repeated watch unique progress and encrypted reopen');
+  // A read-only analysis of a real populated encrypted fixture. The explicit
+  // watch correction is in 2026; all undated observations remain unassigned.
+  await page.evaluate(async()=>{
+    const v=await import('./js/core/vault.js'),{applyCommand}=await import('./js/domain/mutations.js');
+    const a=applyCommand(v.getData(),{type:'addTitle',mediaType:'movie',title:'Analysis reference fixture'});
+    const b=applyCommand(a.data,{type:'startCycle',titleId:a.entityId});
+    const c=applyCommand(b.data,{type:'recordWatch',cycleId:b.entityId,effectiveAt:'2001-02-01T10:00:00.000Z',datePrecision:'instant',durationMinutes:123,durationSource:'actual'});
+    await v.setData(c.data);await v.flush();
+  });
+  const beforeAnalysis=await snapshot(),analysisRequests=providerRequests.length;
+  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await page.locator('#analysis-year').fill('2026');
+  await page.getByRole('button',{name:'Toon analyse',exact:true}).click();
+  await page.locator('#analysis-coverage').waitFor();
+  assert.match(await page.locator('#analysis-coverage').textContent(),/2026-01-01.*Europe\/Amsterdam/);
+  const known=await page.locator('#analysis-known-duration').textContent();
+  assert.match(known,/\d+ van \d+ toegewezen kijkmomenten/);
+  await page.getByRole('heading',{name:'Huidige titelbeoordelingen',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Bruto instroom en uitstroom',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Backlogleeftijd',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Huidige kijkrondebeoordelingen',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Kijkgedrag',exact:true}).waitFor();
+  assert.match(await page.locator('#analysis-comparison-period').textContent(),/2026-01-01.*2025-01-01/);
+  assert.ok(await page.locator('.analysis-table tbody tr').count()>0);
   assert.equal(await page.locator('svg[aria-label^="Backlogstand"]').count(),1);
   assert.ok(await page.locator('.analysis-bar-row').count()>0);
   const chart=page.locator('.pwa-chart').first();
