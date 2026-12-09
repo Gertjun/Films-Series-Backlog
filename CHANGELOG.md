@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- De historie-audit bewijst per groep een volledige lineaire ouderketen en gebruikt uitsluitend binnen die gecontroleerde keten een lokale causale index. Vertakte, omgekeerde, onvolledige of ambigue ketens behouden de bestaande DAG-route; alle structurele en inhoudelijke historiecontroles blijven verplicht. Geen Core-, schema-, provider- of benchmarkwijziging. Nieuwe gerichte regressietests; onafhankelijke exacte CI vereist.
+
 ## 0.39.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De structurele historiecontrole loopt door de bestaande ouderrelaties met een expliciete stapel. De controle blijft iteratief, accepteert elke geldige eventvolgorde en weigert ontbrekende ouders en cycli.

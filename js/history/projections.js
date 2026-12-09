@@ -2,6 +2,7 @@
 import {validatePayload} from '../data/validation.js';
 import {TITLE_STATUSES,TITLE_METADATA_FIELDS,COLLECTION_EVENT_KINDS,SERVICE_EVENT_KINDS,isInstant,isDay} from '../data/schema.js';
 import {causalIndex,equal,compareId,conflictIdentity} from './causality.js';
+import {auditCausalIndex} from './audit-causal-index.js';
 import {detectDuplicateWatches} from './duplicate-watches.js';
 import {cycleKinds,cycleProjection,catalogAt,catalogFacts,completionEvidence,dayInZone,catalogRecordProjection} from './series-evidence.js';
 import {closure,frontier} from './coverage.js';
@@ -62,7 +63,7 @@ function watchProjection(events,ci){
 }
 export function auditHistory(data){
  if(!validatePayload(data)||data.stage!=='domain')return {valid:false,issues:[{code:'schema',id:null}]};
- const issues=[],bad=(code,id)=>issues.push({code,id}),ci=causalIndex(data.events),byAggregate=group(data.events,e=>e.aggregateId),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
+ const issues=[],bad=(code,id)=>issues.push({code,id}),byAggregate=group(data.events,e=>e.aggregateId),ci=auditCausalIndex(data.events,byAggregate),byEntity=group(data.events,e=>e.entityId),conflicts=new Map(data.historyConflicts.map(c=>[c.id,c]));
  const conflictsByAggregate=group(data.historyConflicts,c=>c.aggregateId),watchById=new Map(data.watchRecords.map(r=>[r.id,r]));
  // Indices belong only to this synchronous audit, after full structural validation.
  // Preserve original event order, all candidates and the causal checks below.
