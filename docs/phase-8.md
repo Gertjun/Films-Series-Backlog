@@ -315,3 +315,23 @@ Alle geldige fixtures werden geaccepteerd. Bij de datumvariant verwierpen beide 
 | Sync sample 1 | RSS-observatie bij mock GET gereed | 2.945 MiB |
 
 De grote unlock loopt vooral tegen cumulatieve voorbereiding, operationele tijd en digestbewijs aan; de derde create alleen neemt vrijwel de laatste 11 s in beslag. De grote sync besteedt vóór syncNow al circa 18,7 s aan fixture, referentiebewijs, create en remote envelope. De resterende 26,3 s omvatten de sync en het uitkomstbewijs. Geen volledige sample en geen operatiemediaan afleiden. Hookmetingen zijn niet het totale procesbudget of gegarandeerd exclusief; RSS is een checkpoint (geen piek, rendererheap of native apparaatlimiet). De uitkomsten onderbouwen de bestaande centrale onderzoeksvraag: meet snapshotkopieën, crypto/serialisatie, durable create/reopen en reconciliatie afzonderlijk in de echte integratie, zonder vereenvoudiging van fixtures, digestbewijs, drie samples of 45 s. Zie [D33-integratie](phase-8/d33-integration.md). D33 #83 en multipart #84 bij herpeiling ongewijzigd; centrale schrijfeigenaar nog niet bevestigd voor de performanceproef. Geen extra CI zonder betekenisvolle runtimekandidaat. WP8.3 open, fase 8 75%, totaal 37/48 en 78,5% technisch en formeel. Geen fase 9, release, merge, SyncData of versoepeling.
+
+
+### Hervatting 9 december 2026 — CI #62 en D33-herpeiling
+
+Schrijfrecht formeel teruggegeven aan A-FILMS-CHAT-20261207-1429-01 in [PR #1](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7546943378); opdrachtgever bevestigt hervatting. Overdrachtshead `25d42f866a1df9ba15127292a537ac49eeaa0a76`, tree `c5750674770320c794cb3ba614e0aea98aff2bd0` volgens overdrachtsrecord (tree niet zelfstandig uitleesbaar via huidige connector). AGENTS.md blob `ab991ed545899361366b3e0dc349a22d5fa12747`, normaanwijzing 6deafef6; historische WP5b-reviewtekst niet opnieuw als open poort interpreteren. Vergelijking met runtimekandidaat a1dbb037: alleen zes Markdown-bestanden gewijzigd. Core-pin v1.10.0 onveranderd.
+
+[CI #62](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/48273872294) afgerond: functionele job 148198439764 groen (239/239 Node, beide Chromium-proeven), performancejob 148198439352 rood. Beide ruwe logs tonen checkout van merge-ref `2ca62c261d749c5223decd2660353561f45c0f36` (merge van exacte head in a9079e7b); compare head → merge-ref geeft nul gewijzigde bestanden. Geen zelfstandige tree-hashcontrole. De [auditdiagnose #9](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/48273872297) is groen maar historische referenties, geen volledige kandidaatacceptatie.
+
+Alle 21 PERF-resultaten uit ruwe log geparseerd: 18 volledige kandidaten, 13 gelijke gepaarde digests, vijf kandidaat-only (baseline timeout), drie kandidaat-timeouts. Auditmedianen t.o.v. vaste v0.27.0 op deze runner: klein 100,43 → 50,20 ms; normaal 757,07 → 514,50 ms; groot 3516,50 → 2265,56 ms.
+
+| Open poort | Waarneming #62 | Beoordeling |
+|---|---|---|
+| Kleine unlock | baseline 185,53 ms, kandidaat 259,40 ms; +39,82%; gelijke digest | >10% review OPEN; #61 op dezelfde runtime −8,09% (120,49 → 110,74 ms). Runner-/procesvariatie mogelijk, oorzaak niet bewezen. Geen tolerantieaanpassing. |
+| Normale mock-sync | 1/3 volledig, 17,776 s operatie | FAIL procespoort, geen mediaan; #61 3/3 |
+| Grote unlock | 1/3 volledig, 6,712 s operatie; eerste create gereed 20,401 s, bewijs 29,465 s; tweede validatorcall 38,570 s | FAIL procespoort; #61 2/3 |
+| Grote mock-sync | 0/3; create 21,726 s, remote envelope 29,533 s, mock GET gereed 36,304 s, validatorcall 4 gereed 44,833 s | FAIL procespoort, geen operatiemediaan; RSS bij GET 3139084288 bytes (checkpoint, geen piek/native limiet) |
+
+Geen gepaarde digestafwijking; geen uitspraak over niet-voltooide scenario’s. Verschil met #61 zonder runtimeverschil toont dat eerdere marges niet robuust zijn, geen bewezen code-regressie. Bij eerstvolgende betekenisvolle kandidaat kleine unlock expliciet opnieuw beoordelen tegen dezelfde baseline, ruwe sample-/setup-/validator-/geheugenmetingen naast integrale gate; geen selectieve vervanging van samples of verruiming van 45 s/drie samples. Geen herhaalde CI-dispatch voor dezelfde runtime.
+
+D33 heeft inmiddels bronmatige voortgang op de eerder ontbrekende UI-context; zie [integratievoorbereiding](phase-8/d33-integration.md). Officiële release, normale entry, capaciteit, migratie, remote transport, fysieke proeven en onafhankelijke integrale acceptatie blijven open. Geen lokale Core-fork of app-only bypass. WP8.3/fase 5 open, fase 8 75%, totaal 37/48 (77,1% ongewogen; 78,5% gewogen) technisch en formeel. Geen fase 9, release, merge, publicatie of SyncData.
