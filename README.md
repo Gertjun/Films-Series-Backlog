@@ -13,3 +13,7 @@ WP8.3 staat technisch en formeel open. Fase 8 staat op 75% en het programma op 3
 
 [Ontwerp](docs/phase-0/README.md) · [Roadmap](ROADMAP.md) · [Besluiten](DECISIONS.md) · [Voortgang](docs/phase-0/PROGRESS.md) · [Fase 1](docs/phase-1.md) · [Fase 2](docs/phase-2.md) · [Fase 3](docs/phase-3.md) · [Fase 4](docs/phase-4.md) · [Fase 5](docs/phase-5.md) · [Fase 6](docs/phase-6.md) · [Fase 7](docs/phase-7.md) · [Fase 8](docs/phase-8.md) · [Privacy](docs/phase-2-privacy.md)
 App-id/prefix films-series-backlog, SyncData-pad films-series-backlog/vault.json, scope relatief. Core lokaal vastgepind; geen Core-bestanden wijzigen. Zie AGENTS.md voor tests.
+
+## Actuele D18-status
+
+D18 geaccepteerd op 9 december 2026 ([besluit](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7557430265)). Nieuwe test-only benchmarkkandidaat met 45/120/300 s workerwatchdogs en afzonderlijke operatiedoelen, dezelfde oorspronkelijke datasets, baseline v0.27.0, drie samples, integriteitschecks en 3072 MiB heap; performancejobbudget 60 min wegens maximaal 53,5 min totale workerwatchdogs. Volledige onafhankelijke kandidaat-CI open. Runtime/cache v0.40.0, Core v1.10.0 ongewijzigd. Laatste runtime-CI 48327735335: functioneel 247/247 + beide Chromium groen, schaal 18/21, 13 gelijke gepaarde digests, kleine unlock +17,60% review-open; historisch 45s-resultaat blijft FAIL. WP8.3, D33, remote multipart en fysieke capaciteit afzonderlijk open. [D18-contract](docs/phase-8/performance-policy.md). Eerdere kandidaatbewijsregels hierboven zijn historisch.
