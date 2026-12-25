@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Core v1.12.1 en de versleutelde kluis in IndexedDB. Een bestaande kluis van 0.40.0 gaat pas over na een bewuste keuze met wachtwoord. Terug naar een oudere versie kan alleen via een back-up of GitHub.
+- Start- en herstelschermen staan in het midden.
+- De kluis bewaart zijn lijsten voortaan in vaste volgorde (op id), dezelfde als na een synchronisatie. Voorheen kon een synchronisatie zonder nieuwe gegevens de volgorde wijzigen, waardoor Core het scherm opnieuw opbouwde en getypte tekst of een gekozen importbestand verloren ging. Een kluis met een andere volgorde wordt bij de eerste keer openen eenmalig herschreven; records wijzigen niet.
+- Het open scherm en ongeslagen invoer blijven staan bij een wissel van venster of tabblad en bij een synchronisatie zonder nieuwe gegevens. Importeren via een bestandsvenster werkt.
+- Bekende grens: een al geopend JSON- of CSV-importvoorbeeld verdwijnt bij elke vensterwissel en automatische synchronisatie, met een melding. Kies het bestand dan opnieuw.
+
 ## 0.40.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De historie-audit bewijst per groep een volledige lineaire ouderketen en gebruikt uitsluitend binnen die gecontroleerde keten een lokale causale index. Vertakte, omgekeerde, onvolledige of ambigue ketens behouden de bestaande DAG-route; alle structurele en inhoudelijke historiecontroles blijven verplicht. Geen Core-, schema-, provider- of benchmarkwijziging. Nieuwe gerichte regressietests; onafhankelijke exacte CI vereist.
