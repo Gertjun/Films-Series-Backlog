@@ -5,31 +5,32 @@ const labels={mediaTitles:'Titels',seasons:'Seizoenen',episodes:'Afleveringen',w
 const button=(text,onClick,props={})=>h('button',{type:'button',class:'btn',onClick,...props},text);
 export function renderPortability(ctx){
  const host=h('div',{id:'portable-data',class:'stack'}),panel=h('div',{id:'portable-preview',class:'stack'}),status=h('p',{id:'portable-status',role:'status','aria-live':'polite'});
- let current=null,serial=0,busy=false,timer,signal,observer,listener,started=0;
+ let current=null,serial=0,busy=false,timer,observer,started=0;
  const file=h('input',{id:'portable-file',type:'file',accept:'.json,application/json'});
  const ready=()=>host.isConnected&&!ctx.getExternalRequestSignal().aborted;
+ // The preview lives as long as this screen, with a limit of five minutes. Core
+ // only covers the screen for another window or a sync, so an aborted signal
+ // does not end it. Lock, navigation and new records remove the screen.
  function clear(message=''){
   serial++;if(current)discardPortableImport(current);current=null;
-  document.removeEventListener('settings:open',onSettings);clearTimeout(timer);signal?.removeEventListener('abort',listener);observer?.disconnect();signal=null;observer=null;listener=null;
+  document.removeEventListener('settings:open',onSettings);clearTimeout(timer);observer?.disconnect();observer=null;
   panel.replaceChildren();file.value='';status.textContent=message;
  }
  const onSettings=()=>clear('Importvoorbeeld gewist.');
  function arm(){
-  signal=ctx.getExternalRequestSignal();if(signal.aborted)return false;
-  listener=()=>clear('Importvoorbeeld gewist.');signal.addEventListener('abort',listener,{once:true});
   observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});document.addEventListener('settings:open',onSettings);
-  started=Date.now();timer=setTimeout(()=>clear('Importvoorbeeld verlopen. Lees het bestand opnieuw.'),5*60*1000);return true;
+  started=Date.now();timer=setTimeout(()=>clear('Importvoorbeeld verlopen. Lees het bestand opnieuw.'),5*60*1000);
  }
- function show(review,valid){
+ function show(review,live){
   const confirm=button('Import samenvoegen',async()=>{
-   if(busy||!valid())return;
+   if(busy||!live()||!ready())return;
    if(!ctx.confirm('De getoonde JSON-gegevens historiebehoudend samenvoegen? Dit is geen vervanging van de kluis.'))return;
    busy=true;confirm.disabled=true;
    const handle=current;current=null;
    try{
-    const result=await commitPortableImport(ctx,handle,{isCurrent:valid});
-    if(result.changed)ctx.toast('Import lokaal opgeslagen.','ok');else if(valid())clear('Geen wijzigingen nodig.');
-   }catch{if(valid())clear('Import niet bevestigd. Controleer de kluis en eventuele opslagmelding; maak daarna een nieuw voorbeeld.');}
+    const result=await commitPortableImport(ctx,handle,{isCurrent:()=>live()&&ready()});
+    if(result.changed)ctx.toast('Import lokaal opgeslagen.','ok');else if(live())clear('Geen wijzigingen nodig.');
+   }catch{if(live())clear('Import niet bevestigd. Controleer de kluis en eventuele opslagmelding; maak daarna een nieuw voorbeeld.');}
    finally{busy=false;}
   },{id:'portable-commit',disabled:review.unchanged});
   panel.replaceChildren(h('h3',{},'Importvoorbeeld'),h('p',{class:'hint'},'Bestandsmoment: '+review.exportedAt+' (geen bewijs van historische herkomst). Alle identiteiten en bestaande gebeurtenissen blijven behouden.'),
@@ -43,14 +44,14 @@ export function renderPortability(ctx){
  file.addEventListener('change',async()=>{
   const selected=file.files?.[0];clear();if(!selected||!ready()||busy)return;
   if(selected.size>MAX_PORTABLE_BYTES){status.textContent='Bestand te groot (maximaal 16 MiB).';return;}
-  if(!arm())return;const ticket=serial,session=signal;
-  const valid=()=>ticket===serial&&host.isConnected&&!session.aborted&&Date.now()>=started&&Date.now()-started<5*60*1000&&ctx.getExternalRequestSignal()===session;
+  arm();const ticket=serial;
+  const live=()=>ticket===serial&&host.isConnected&&Date.now()>=started&&Date.now()-started<5*60*1000;
   status.textContent='Bestand lokaal controleren…';
   try{
-   const bytes=new Uint8Array(await selected.arrayBuffer());if(!valid())return;
-   const review=preparePortableImport(ctx.data,bytes);if(!valid()){discardPortableImport(review.handle);return;}
-   current=review.handle;show(review,valid);status.textContent='Importvoorbeeld gereed. Nog niets opgeslagen.';
-  }catch(e){if(valid())clear(e instanceof PortableCapacityError?e.message+' Niets geïmporteerd. De recordgrens geldt ook voor het samengevoegde resultaat.':'Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
+   const bytes=new Uint8Array(await selected.arrayBuffer());if(!live())return;
+   if(!ready()){clear('Lezen onderbroken. Kies het bestand opnieuw.');return;}
+   const review=preparePortableImport(ctx.data,bytes);current=review.handle;show(review,live);status.textContent='Importvoorbeeld gereed. Nog niets opgeslagen.';
+  }catch(e){if(live())clear(e instanceof PortableCapacityError?e.message+' Niets geïmporteerd. De recordgrens geldt ook voor het samengevoegde resultaat.':'Bestand geweigerd. Controleer formaat, versie, grootte, externe ID’s en historische integriteit.');}
  });
  host.append(h('p',{class:'hint'},'Persoonlijke JSON bevat leesbare titels, notities en kijkhistorie, ook logisch verwijderde en ingetrokken registraties. Geen wachtwoord, sleutel, passkey, token of synchronisatieadministratie.'),
   button('Persoonlijke JSON exporteren',async()=>{

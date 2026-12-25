@@ -111,3 +111,14 @@ test('personal portability exact record bound is symmetric, oversize fails witho
  assert.deepEqual(over,before);
  assert.throws(()=>decodePortable(new Uint8Array(MAX_PORTABLE_BYTES+1)),e=>e instanceof PortableCapacityError&&e.limit==='bytes');
 });
+test('a renewed device ledger does not outdate a preview; the live ledger is kept, new records still refuse',async()=>{
+ const ledger=lastSeenAt=>({version:1,devices:{'50000000-0000-4000-8000-000000000001':{createdAt:1,lastSeenAt,acknowledged:{}}},deletions:{}});
+ const at=n=>({...initialData(),__pwaSync:ledger(n)}),m=mock(at(1));
+ let p=preparePortableImport(m.ctx.data,encode(rich()));m.data=at(2);
+ assert.deepEqual(await commitPortableImport(m.ctx,p.handle,{isCurrent:()=>true}),{changed:true});
+ assert.deepEqual(m.ctx.data.__pwaSync,ledger(2));assert.ok(m.ctx.data.mediaTitles.length>0);
+ m.data=initialData();p=preparePortableImport(m.ctx.data,encode(rich()));m.data=at(1);
+ assert.deepEqual(await commitPortableImport(m.ctx,p.handle,{isCurrent:()=>true}),{changed:true},'first sync adds the ledger');
+ m.data=at(1);p=preparePortableImport(m.ctx.data,encode(rich()));const s=fixture();s.cmd('addTitle',{mediaType:'movie',title:'Other'});m.data={...s.data,__pwaSync:ledger(2)};
+ await assert.rejects(commitPortableImport(m.ctx,p.handle,{isCurrent:()=>true}),/gewijzigd/);
+});

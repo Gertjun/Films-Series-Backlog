@@ -10,13 +10,16 @@ const select=(id,options,value)=>{const s=h('select',{id},options.map(([v,l])=>h
 export function renderCsvPortability(ctx){
  const host=h('div',{id:'csv-data',class:'stack'}),mappingPanel=h('div',{id:'csv-mapping',class:'stack'}),preview=h('div',{id:'csv-preview',class:'stack'}),status=h('p',{id:'csv-status',role:'status','aria-live':'polite'});
  const file=h('input',{id:'csv-file',type:'file',accept:'.csv,text/csv'}),delimiter=select('csv-delimiter',[[';','Puntkomma (;)'],[',','Komma (,)'],['\t','Tab'] ],';');
- let serial=0,parsed=null,current=null,session=null,listener,observer,timer,busy=false,expires=0,started=0;
+ let serial=0,parsed=null,current=null,observer,timer,busy=false,expires=0,started=0;
  const ready=()=>host.isConnected&&!ctx.getExternalRequestSignal().aborted;
  function clearPreview(){if(current)discardCsvImport(current);current=null;preview.replaceChildren();}
- function clear(message=''){serial++;clearPreview();parsed=null;mappingPanel.replaceChildren();file.value='';document.removeEventListener('settings:open',onSettings);clearTimeout(timer);session?.removeEventListener('abort',listener);observer?.disconnect();session=null;status.textContent=message;}
- function valid(ticket){return serial===ticket&&host.isConnected&&session&&!session.aborted&&Date.now()>=started&&Date.now()<expires&&ctx.getExternalRequestSignal()===session;}
+ // The preview lives as long as this screen, with a limit of five minutes. Core
+ // only covers the screen for another window or a sync, so an aborted signal
+ // does not end it. Lock, navigation and new records remove the screen.
+ function clear(message=''){serial++;clearPreview();parsed=null;mappingPanel.replaceChildren();file.value='';document.removeEventListener('settings:open',onSettings);clearTimeout(timer);observer?.disconnect();status.textContent=message;}
+ function valid(ticket){return serial===ticket&&host.isConnected&&Date.now()>=started&&Date.now()<expires;}
  const onSettings=()=>clear('CSV-voorbeeld gewist.');
- function arm(){session=ctx.getExternalRequestSignal();if(session.aborted)return false;started=Date.now();expires=started+5*60*1000;listener=()=>clear('CSV-voorbeeld gewist.');session.addEventListener('abort',listener,{once:true});observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});document.addEventListener('settings:open',onSettings);timer=setTimeout(()=>clear('CSV-voorbeeld verlopen.'),5*60*1000);return true;}
+ function arm(){started=Date.now();expires=started+5*60*1000;observer=new MutationObserver(()=>{if(!host.isConnected)clear();});observer.observe(document.body,{childList:true,subtree:true});document.addEventListener('settings:open',onSettings);timer=setTimeout(()=>clear('CSV-voorbeeld verlopen.'),5*60*1000);}
  function showMapping(ticket){
   const mapping=suggestMapping(parsed.header),controls=Object.fromEntries(CSV_FIELDS.map(k=>[k,select('csv-map-'+k,[[-1,'Niet importeren'],...parsed.header.map((name,i)=>[i,name])],mapping[k])]));
   const defaultType=select('csv-default-type',[['','Geen standaardtype'],['movie','Film'],['series','Serie']],'');
@@ -24,15 +27,15 @@ export function renderCsvPortability(ctx){
   function reset(){clearPreview();status.textContent='Kolommapping gewijzigd. Maak een nieuw voorbeeld.';}
   for(const el of [...Object.values(controls),defaultType,escaped])el.addEventListener('change',reset);
   const reviewBtn=button('Maak CSV-importvoorbeeld',()=>{
-   if(!valid(ticket)||busy)return;clearPreview();
+   if(!valid(ticket)||!ready()||busy)return;clearPreview();
    try{
     const review=prepareCsvImport(ctx.data,parsed,Object.fromEntries(CSV_FIELDS.map(k=>[k,Number(controls[k].value)])),{defaultType:defaultType.value,escapedTitle:escaped.checked});
     current=review.handle;
     const commit=button('CSV importeren',async()=>{
-     if(!valid(ticket)||busy||current!==review.handle)return;
+     if(!valid(ticket)||!ready()||busy||current!==review.handle)return;
      if(!ctx.confirm('De getoonde nieuwe titels toevoegen? '+review.skipped+' mogelijke duplicaten worden overgeslagen. Er worden geen kijkmomenten verzonnen. Historische dekking is vanaf import onzeker tot een nieuw bevestigd meetpunt.'))return;
      busy=true;commit.disabled=true;const handle=current;current=null;
-     try{const result=await commitCsvImport(ctx,handle,{isCurrent:()=>valid(ticket)});if(result.changed)ctx.toast('CSV lokaal opgeslagen.','ok');else if(valid(ticket))clear('Geen nieuwe titels.');}
+     try{const result=await commitCsvImport(ctx,handle,{isCurrent:()=>valid(ticket)&&ready()});if(result.changed)ctx.toast('CSV lokaal opgeslagen.','ok');else if(valid(ticket))clear('Geen nieuwe titels.');}
      catch{if(valid(ticket))clear('CSV-import niet bevestigd. Controleer kluis en opslagmelding.');}finally{busy=false;}
     },{id:'csv-commit',disabled:review.invalid>0||review.added===0});
     preview.replaceChildren(h('h3',{},'CSV-importvoorbeeld'),h('p',{id:'csv-counts'},review.added+' nieuw · '+review.skipped+' overgeslagen · '+review.invalid+' ongeldig'),
@@ -47,7 +50,7 @@ export function renderCsvPortability(ctx){
  file.addEventListener('change',async()=>{
   const selected=file.files?.[0];clear();if(!selected||!ready()||busy)return;
   if(selected.size>MAX_CSV_BYTES){status.textContent='CSV te groot (maximaal 1 MiB).';return;}
-  if(!arm())return;const ticket=serial,sep=delimiter.value;
+  arm();const ticket=serial,sep=delimiter.value;
   try{const bytes=new Uint8Array(await selected.arrayBuffer());if(!valid(ticket))return;parsed=parseCsv(bytes,sep);showMapping(ticket);status.textContent='CSV lokaal gelezen. Controleer de kolommapping.';}
   catch(e){if(valid(ticket))clear(e.message);}
  });

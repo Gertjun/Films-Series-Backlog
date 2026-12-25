@@ -32,3 +32,6 @@ CI #40 (47350005462) op 620a7931f5bfbccebc4e087d088136000ac71126: 219/219 Node e
 
 ## Formele acceptatie
 Opdrachtgever accepteert fase 7 op `68fb2d9e5a5a83b1d5f4ab8625cd129caf0ab429`, [CI #41](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47350504810), 219/219 Node en beide Chromiumstappen, inclusief [beperkingen](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7413887081). Fase 8 parallel geautoriseerd; fase 5 formeel open, TMDB-poort gesloten, geen merge/publicatie. 34/48 volledig technisch en formeel (74% gewogen).
+
+## Wijziging D22 – 26 december 2026
+Het JSON- en CSV-voorbeeld wordt niet meer gewist als alleen het Core-signaal afbreekt, en de vergelijking met de kluis telt de syncledger niet mee. De overige regels hierboven gelden nog. Zie [D22](../DECISIONS.md).

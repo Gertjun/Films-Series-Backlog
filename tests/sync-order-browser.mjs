@@ -80,6 +80,17 @@ const inputs={
   const [dialog]=await Promise.all([a.page.waitForEvent('filechooser'),a.page.locator('#portable-file').click()]);
   return {async leave(){await a.leave();await dialog.setFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from(text)});},
    check:()=>a.page.locator('#portable-commit').waitFor({timeout:4000}).catch(()=>{throw Error('chosen import file is gone');})};
+ },
+ // A preview that is already open must stay, and must still import.
+ async 'open JSON-voorbeeld'(a){
+  await go(a.page,'overview');const buffer=Buffer.from(await portable(a.page));
+  await a.page.locator('#portable-file').setInputFiles({name:'x.json',mimeType:'application/json',buffer});await a.page.locator('#portable-commit').waitFor();
+  return {leave:()=>a.leave(),async check(){assert.equal(await a.page.locator('#portable-commit').count(),1,'open preview is gone');await a.page.locator('#portable-commit').click();await until(a.page,['Import']);}};
+ },
+ async 'open CSV-voorbeeld'(a){
+  await go(a.page,'overview');await a.page.locator('#csv-file').setInputFiles({name:'x.csv',mimeType:'text/csv',buffer:Buffer.from('X;Y\nImport;film')});
+  await a.page.locator('#csv-map-title').selectOption('0');await a.page.locator('#csv-map-type').selectOption('1');await a.page.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
+  return {leave:()=>a.leave(),async check(){assert.equal(await a.page.locator('#csv-commit').count(),1,'open preview is gone');assert.equal(await a.page.locator('#csv-map-title').inputValue(),'0');await a.page.locator('#csv-commit').click();await until(a.page,['Import']);}};
  }
 };
 async function returnAndSync(a,use){
@@ -143,6 +154,21 @@ try{
   const row=a.page.locator('#film-list .film-row').filter({hasText:'Film twee'}),shown=await row.innerText();
   await returnAndSync(a,use);assert.notEqual(await row.innerText(),shown);
  });
+ for(const what of ['open JSON-voorbeeld','open CSV-voorbeeld']){
+  await probe('echt nieuwe film van een ander apparaat: '+what+' vervalt en importeert niets',async keep=>{
+   const remote=github(),a=await keep(first(remote,titles)),b=await keep(second(remote));
+   await addFilm(b.page,'Film van elders');await syncNow(b);
+   await a.page.bringToFront();const use=await inputs[what](a);await returnAndSync(a,use);
+   await until(a.page,['Film van elders']);assert.equal(await a.page.locator('#portable-commit, #csv-commit').count(),0);
+   assert.equal(await a.page.evaluate(()=>globalThis.appContext.data.mediaTitles.some(t=>t.title==='Import')),false);
+  });
+  await probe(what+' verdwijnt bij vergrendelen en bij pagina verlaten',async keep=>{
+   const a=await keep(first(github(),titles)),{page}=a,gone=()=>page.waitForFunction(()=>!document.querySelector('#portable-commit, #csv-commit')&&!globalThis.old.isConnected);
+   const hold=()=>page.evaluate(()=>{globalThis.old=document.querySelector('#portable-commit, #csv-commit');});
+   await inputs[what](a);await hold();await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));await gone();
+   await page.reload();await unlock(page);await visible(page);await inputs[what](a);await hold();await lock(page);await gone();
+  });
+ }
  // And the view, with what was typed, still goes when it must.
  for(const kind of ['vergrendelen','pagina verlaten','app-update','opslagfout'])
   await probe('scherm en tekst verdwijnen bij '+kind+' tijdens de synchronisatie',async keep=>{

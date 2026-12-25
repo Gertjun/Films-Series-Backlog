@@ -3,6 +3,7 @@ import {COLLECTIONS,TITLE_STATUSES,newIdentity,isInstant,isTimestamp} from './sc
 import {validateVaultPayload} from './vault-validation.js';
 import {applyCommand} from '../domain/mutations.js';
 import {equal} from '../history/causality.js';
+import {sameRecords} from './portability.js';
 export const MAX_CSV_BYTES=1024*1024,MAX_CSV_ROWS=250;
 export const CSV_FIELDS=['title','type','status','releaseYear','runtimeMinutes','rating','priority','favorite'];
 export const CSV_HEADER=['title_escaped',...CSV_FIELDS.slice(1)];
@@ -119,10 +120,10 @@ export async function commitCsvImport(ctx,handle,{isCurrent}={}){
  const p=previews.get(handle);previews.delete(handle);
  if(!p||typeof isCurrent!=='function'||!isCurrent())fail('CSV-voorbeeld verlopen.');
  if(p.plan.invalid)fail('Ongeldige CSV-rijen.');
- if(ctx.getStorageStatus().pending||!equal(ctx.data,p.baseline))fail('Kluis gewijzigd of opslag niet bevestigd. Maak een nieuw voorbeeld.');
+ if(ctx.getStorageStatus().pending||!sameRecords(ctx.data,p.baseline))fail('Kluis gewijzigd of opslag niet bevestigd. Maak een nieuw voorbeeld.');
  if(!p.plan.added)return {changed:false,added:0};
  await ctx.update(draft=>{
-  if(!isCurrent()||ctx.getStorageStatus().pending||!equal(draft,p.baseline))fail('CSV-voorbeeld niet meer actueel.');
+  if(!isCurrent()||ctx.getStorageStatus().pending||!sameRecords(draft,p.baseline))fail('CSV-voorbeeld niet meer actueel.');
   const result=applyCsvImport(draft,p.input.parsed,p.input.mapping,p.input.options);
   if(!equal(result.plan,p.plan))fail('CSV-resultaat wijkt af van voorbeeld.');
   return result.data;

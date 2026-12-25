@@ -92,6 +92,9 @@ export function planPortableImport(current,source){
  const possibleDuplicateTitles=incoming.mediaTitles.filter(t=>!existing.has(t.id)&&[t.title,t.originalTitle,...(t.alternativeTitles??[])].filter(Boolean).some(name=>names.has(t.type+'\0'+normalized(name)))).map(t=>({id:t.id,title:t.title,type:t.type})).sort((a,b)=>a.id.localeCompare(b.id));
  return {data:merged,counts,possibleDuplicateTitles,openConflicts:merged.historyConflicts.filter(c=>c.state==='open').length,unchanged:equal(sorted(before),sorted(personal(merged,{allowSync:true})))};
 }
+// A sync without news still renews the device ledger. That does not outdate a
+// preview: the ledger is never imported and the commit keeps the live one.
+export const sameRecords=(a,b)=>equal({...a,__pwaSync:null},{...b,__pwaSync:null});
 const plans=new WeakMap();
 export function preparePortableImport(current,bytes){
  const {payload,exportedAt}=decodePortable(bytes),plan=planPortableImport(current,payload),handle=Object.freeze({});
@@ -104,13 +107,13 @@ export async function commitPortableImport(ctx,handle,{isCurrent}={}){
  const prepared=plans.get(handle);plans.delete(handle);
  if(!prepared||typeof isCurrent!=='function'||!isCurrent())error('Importvoorbeeld verlopen. Lees het bestand opnieuw.');
  if(ctx.getStorageStatus().pending)error('Los eerst de openstaande opslagfout op.');
- if(!equal(ctx.data,prepared.baseline))error('De kluis is gewijzigd. Maak een nieuw importvoorbeeld.');
+ if(!sameRecords(ctx.data,prepared.baseline))error('De kluis is gewijzigd. Maak een nieuw importvoorbeeld.');
  if(prepared.plan.unchanged)return {changed:false};
  // Re-evaluate inside the serialized Core update, not only before queuing it.
  await ctx.update(draft=>{
-  if(!isCurrent()||ctx.getStorageStatus().pending||!equal(draft,prepared.baseline))error('Importvoorbeeld niet meer actueel.');
+  if(!isCurrent()||ctx.getStorageStatus().pending||!sameRecords(draft,prepared.baseline))error('Importvoorbeeld niet meer actueel.');
   const result=planPortableImport(draft,prepared.incoming);
-  if(!equal(result.data,prepared.plan.data))error('Importresultaat wijkt af van het voorbeeld.');
+  if(!sameRecords(result.data,prepared.plan.data))error('Importresultaat wijkt af van het voorbeeld.');
   return result.data;
  });
  return {changed:true};
