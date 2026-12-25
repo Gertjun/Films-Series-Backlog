@@ -1,8 +1,7 @@
 // A sync that brings nothing new must not cost unsaved input, also when the
 // synced lists come back in another order (PWA-Core D36, repair round 2).
 // Real focus loss, two devices and a synthetic GitHub. Synthetic data only.
-// Needs a Core that keeps the view (1.12.1). Until that is pinned:
-//   FILMS_CORE_ROOT=<checkout of that Core>
+// Needs a Core that keeps the view: 1.12.1 or later.
 import assert from 'node:assert/strict';
 import {fixture,form,create,go,lock,unlock,addFilm,until,password} from './browser-fixture.mjs';
 const site=await fixture(),only=process.env.ONLY;let failed=0,passed=0;
