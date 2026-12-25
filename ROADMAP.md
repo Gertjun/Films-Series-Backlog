@@ -26,4 +26,5 @@ D18 geaccepteerd op 9 december 2026 ([besluit](https://github.com/Gertjun/Films-
 ## Kluis in IndexedDB (D19)
 
 - v0.41.0 op Core v1.12.0 staat klaar. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens; echte apparaten, passkeys en GitHub niet.
-- **Blokkeert ingebruikname:** Core haalt bij elk focusverlies het appscherm weg. Daardoor gaan het open scherm en ongeslagen invoer verloren en werken JSON- en CSV-import via een bestandsvenster niet. Oplossen in Core, niet in deze app.
+- **Blokkeert ingebruikname:** Core haalt bij elk focusverlies het appscherm weg. Daardoor gaan het open scherm en ongeslagen invoer verloren en werken JSON- en CSV-import via een bestandsvenster niet. Opgelost in Core v1.12.1 ([PR #95](https://github.com/Gertjun/PWA-Core/pull/95)), nog niet uitgegeven; daarna de pin bijwerken.
+- De vaste volgorde in de kluis (D20) maakt de historiecontrole trager bij grote kluizen die nog nooit zijn samengevoegd. Een snelle route die niet van de volgorde afhangt, is mogelijk; nog niet gebouwd.

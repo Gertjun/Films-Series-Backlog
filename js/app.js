@@ -8,7 +8,7 @@ import { renderDashboard } from './screens/dashboard.js';
 import { renderAnalysis } from './screens/analysis.js';
 import { renderMetadataPreview } from './screens/metadata-preview.js';
 import { renderLibrary,captureLibraryState } from './screens/library.js';
-import { SCHEMA, initialData, migrate, merge, getMutationTimestamp } from './data/foundation.js';
+import { SCHEMA, initialData, migrate, merge, inMergeOrder, getMutationTimestamp } from './data/foundation.js';
 
 const themes = [['','Systeem'],['light','Licht'],['dark','Donker'],['black','Zwart'],['navy','Nachtblauw'],['soft','Zacht'],['contrast','Hoog contrast']];
 const themeKey = APP.storagePrefix + ':theme';
@@ -28,6 +28,11 @@ function themeControl() {
   return h('label',{class:'field'},h('span',{},'Thema'),select);
 }
 
+// The one place where screens write: whatever they do, the stored lists keep
+// the order of merge(). See inMergeOrder().
+const ordered = ctx => Object.create(ctx, { update: { value: mutator =>
+  ctx.update(async draft => inMergeOrder((await mutator(draft)) ?? draft)) } });
+
 export const app = {
   screens: [
     {id:'overview',label:'Overzicht',icon:'overview'},
@@ -35,8 +40,12 @@ export const app = {
     {id:'history',label:'Geschiedenis',icon:'history'},
     {id:'analysis',label:'Analyse',icon:'chart'},
   ],
-  schemaVersion: SCHEMA, initialData, migrate, merge, getMutationTimestamp,
-  render(root,ctx) {
+  schemaVersion: SCHEMA, initialData, merge, getMutationTimestamp,
+  // Core runs this at every opening: a vault that still has another order is
+  // rewritten once, before a screen is shown.
+  migrate: data => inMergeOrder(migrate(data)),
+  render(root,coreContext) {
+    const ctx = ordered(coreContext);
     if (ctx.screen === 'library') { renderLibrary(root,ctx); return; }
     const libraryState=captureLibraryState(root);
     if(ctx.screen==='analysis'){renderAnalysis(root,ctx);if(libraryState)root.append(libraryState);return;}

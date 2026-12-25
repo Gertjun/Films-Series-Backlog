@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,join} from 'node:path';
 import {legacyStorageConfig} from './legacy-storage-config.mjs';
+import {byId,addedTo} from './browser-fixture.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
 const oldRoot=process.env.FILMS_OLD_ROOT,previousRoot=process.env.FILMS_PREVIOUS_ROOT,lastRoot=process.env.FILMS_LAST_ROOT,seriesOldRoot=process.env.FILMS_SERIES_OLD_ROOT,d16OldRoot=process.env.FILMS_D16_OLD_ROOT,catalogOldRoot=process.env.FILMS_CATALOG_OLD_ROOT;
 const providerOldRoot=process.env.FILMS_PROVIDER_OLD_ROOT,serviceOldRoot=process.env.FILMS_SERVICE_OLD_ROOT;
@@ -109,10 +110,10 @@ try{
  await q.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
  root='.';await q.reload();await q.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await q.locator('#form-unlock [name=password]').fill(password);await q.locator('#form-unlock [type=submit]').click();await q.locator('#screen-app').waitFor();
- const actual=await q.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});assert.deepEqual(actual,prior);
+ const actual=await q.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};});assert.deepEqual(actual,{...prior,data:byId(prior.data)});
  await q.locator('.app-nav-btn[data-screen=library]').click();await q.locator('#collection-manager summary').click();await q.locator('[data-collection-id]').waitFor();q.once('dialog',d=>d.accept());await q.getByRole('button',{name:'Collectie archiveren'}).click();
  await q.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].archived===true);
- const after=await q.evaluate(async()=> (await import('./js/core/vault.js')).getData());assert.deepEqual(after.events.slice(0,prior.data.events.length),prior.data.events);assert.deepEqual(after.collectionMembers,prior.data.collectionMembers);assert.equal(after.events.length,prior.data.events.length+1);
+ const after=await q.evaluate(async()=> (await import('./js/core/vault.js')).getData());assert.equal(addedTo(prior.data.events,after.events).length,1);assert.deepEqual(after.collectionMembers,prior.data.collectionMembers);assert.equal(after.events.length,prior.data.events.length+1);
  await last.close();console.log('PASS: actual 0.15.0 collection snapshot upgrades without invented history; first archive appends one event');
  // Positive upgrade from the exact accepted 0.20.0 on Core 1.8.0.
  root=providerOldRoot;
@@ -134,7 +135,7 @@ try{
  root='.';await z.reload();await z.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await z.locator('#form-unlock [name=password]').fill(password);await z.locator('#form-unlock [type=submit]').click();await z.locator('#screen-app').waitFor();
  const upgraded=await z.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey,settings:await v.getDeviceSettings()};});
- assert.deepEqual(upgraded,oldState);
+ assert.deepEqual(upgraded,{...oldState,data:byId(oldState.data)});
  await priorCtx.close();console.log('PASS: actual 0.20.0 Core 1.8.0 encrypted upgrade preserves all data, history, wrapping and device settings');
  // Actual accepted 0.21.0 can upgrade legacy services; the old reader cannot
  // open new service-state events. Never rewrite a ciphertext it cannot read.
@@ -153,11 +154,11 @@ try{
  await sp.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
  root='.';await sp.reload();await sp.waitForFunction(async version=> (await import('./js/config.js')).APP.version===version,APP.version);
  await sp.locator('#form-unlock [name=password]').fill(password);await sp.locator('#form-unlock [type=submit]').click();await sp.locator('#screen-app').waitFor();
- assert.deepEqual(await sp.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};}),{data:legacyService.data,wrapped:legacyService.wrapped});
+ assert.deepEqual(await sp.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),wrapped:v.getEnvelope().wrappedKey};}),{data:byId(legacyService.data),wrapped:legacyService.wrapped});
  await sp.locator('.app-nav-btn[data-screen=library]').click();await sp.locator('#service-manager summary').click();sp.once('dialog',d=>d.accept());await sp.getByRole('button',{name:'Kijkdienst archiveren'}).click();
  await sp.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
  const newState=await sp.evaluate(async()=> (await import('./js/core/vault.js')).getData());
- assert.deepEqual(newState.events.slice(0,legacyService.data.events.length),legacyService.data.events);assert.deepEqual(newState.events.slice(-2).map(e=>e.kind),['serviceObserved','serviceStateChanged']);
+ assert.deepEqual(addedTo(legacyService.data.events,newState.events).map(e=>e.kind).sort(),['serviceObserved','serviceStateChanged']);
  await sp.locator('#btn-lock').click();await sp.locator('#screen-lock').waitFor();await sp.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked());
  const newerStorage=await serviceCtx.storageState(),newVaultKey=await sp.evaluate(async()=> (await import('./js/core/vault.js')).KEYS.vault),newRaw=await sp.evaluate(k=>localStorage.getItem(k),newVaultKey);
  await serviceCtx.close();root=serviceOldRoot;

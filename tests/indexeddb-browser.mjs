@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
-import {fixture,form,data,until,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
+import {fixture,byId,form,data,until,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_LOCALSTORAGE_ROOT;
 assert.ok(oldRoot,'Archive the exact last localStorage version (0.40.0).');
 assert.equal(APP.vaultStorageBackend,'indexedDB');
@@ -95,7 +95,7 @@ try{
   await move.locator('[name=password]').fill('Wrong password entirely');await move.locator('[type=submit]').click();await page.getByText('Het wachtwoord is onjuist.').waitFor();
   assert.equal(await marker(page),before);await status(page);await move.locator('[name=password]').fill(password);await move.locator('[type=submit]').click();
   await unlock(page);const now=await data(page);
-  for(const key of Object.keys(old))if(key!=='__pwaSync')assert.deepEqual(now[key],old[key],key);
+  for(const key of Object.keys(old))if(key!=='__pwaSync')assert.deepEqual(now[key],byId(old)[key],key);
   assert.equal(await page.evaluate(async()=>(await globalThis.appContext.getDeviceSettings()).autoLockMinutes),10);
   await addFilm(page,'Nieuwe film');await lock(page);await page.reload();await unlock(page);assert.deepEqual(await titles(page),['Nieuwe film','Oude film']);
   assert.deepEqual(errors,[]);await context.close();

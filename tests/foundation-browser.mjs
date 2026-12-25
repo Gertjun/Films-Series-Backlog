@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { legacyStorageConfig } from './legacy-storage-config.mjs';
+import { addedTo } from './browser-fixture.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=createServer(async(req,res)=>{
@@ -79,7 +80,7 @@ try {
   await page.locator('#auto-lock').evaluate(el=>{el.value='5';el.dispatchEvent(new Event('change'));});
   await page.waitForFunction(async()=> (await (await import('./js/core/vault.js')).getDeviceSettings()).autoLockMinutes===5);
   assert.equal(await page.evaluate(async()=> (await globalThis.syntheticCoreContext.getAppDeviceSettings()).tmdbSynthetic.token==='synthetic-film-browser'),true);
-  const backup=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');const {createVault}=await import('./js/core/vault-factory.js');const {APP}=await import('./js/config.js');let d=applyCommand(v.getData(),{type:'initializeHistory'}).data;const source=createVault({storagePrefix:'films-restore-browser-fixture',kdfIterations:100000,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});try{await source.create('Synthetic-backup-password-42',d);const envelope=JSON.stringify(source.getEnvelope());d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Synthetic title'}).data;await v.setData(d);return {envelope,wrapped:JSON.stringify(v.getEnvelope().wrappedKey)};}finally{await source.reset();await source.dispose();}});
+  const backup=await page.evaluate(async()=>{const v=await import('./js/core/vault.js');const {applyCommand}=await import('./js/domain/mutations.js');const {createVault}=await import('./js/core/vault-factory.js');const {APP}=await import('./js/config.js');let d=applyCommand(v.getData(),{type:'initializeHistory'}).data;const source=createVault({storagePrefix:'films-restore-browser-fixture',kdfIterations:100000,validatePayload:APP.validatePayload,reconcilePayload:APP.reconcilePayload,restoreMode:APP.restoreMode});try{await source.create('Synthetic-backup-password-42',d);const envelope=JSON.stringify(source.getEnvelope());d=applyCommand(d,{type:'addTitle',mediaType:'movie',title:'Synthetic title'}).data;await v.setData((await import('./js/data/foundation.js')).inMergeOrder(d));return {envelope,wrapped:JSON.stringify(v.getEnvelope().wrappedKey)};}finally{await source.reset();await source.dispose();}});
   let confirmText='';page.on('dialog',d=>{confirmText=d.message();return d.accept();});
   await page.locator('#form-restore [name=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(backup.envelope)});
   await page.locator('#form-restore [name=password]').evaluate(el=>{el.value='Synthetic-backup-password-42';});
@@ -376,7 +377,7 @@ try {
   assert.match(confirmText,/Dienst archiveren.*kijkmomenten blijven behouden/i);
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
   const afterArchive=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
-  assert.deepEqual(afterArchive.watches,beforeServices.watches);assert.deepEqual(afterArchive.events.slice(0,beforeServices.events.length),beforeServices.events);
+  assert.deepEqual(afterArchive.watches,beforeServices.watches);addedTo(beforeServices.events,afterArchive.events);
   await page.locator('#film-filters [name=service]').selectOption(serviceId);
   assert.equal(await page.locator('#film-list .film-row').count(),1);
   await page.locator('#film-list .film-row').click();
@@ -391,7 +392,7 @@ try {
   await watchRow.locator('[name=serviceId]').selectOption('');
   await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
   await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
-  const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id);},knownWatch.id);
+  const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id).sort((a,b)=>a.createdAt-b.createdAt);},knownWatch.id);
   assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
   await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
@@ -411,7 +412,8 @@ try {
     const a=applyCommand(v.getData(),{type:'addTitle',mediaType:'movie',title:'Analysis reference fixture'});
     const b=applyCommand(a.data,{type:'startCycle',titleId:a.entityId});
     const c=applyCommand(b.data,{type:'recordWatch',cycleId:b.entityId,effectiveAt:'2001-02-01T10:00:00.000Z',datePrecision:'instant',durationMinutes:123,durationSource:'actual'});
-    await v.setData(c.data);await v.flush();
+    // Written beside the app, so in the order that the app itself keeps.
+    await v.setData((await import('./js/data/foundation.js')).inMergeOrder(c.data));await v.flush();
   });
   const beforeAnalysis=await snapshot(),analysisRequests=providerRequests.length;
   await page.locator('.app-nav-btn[data-screen=analysis]').click();
@@ -544,8 +546,8 @@ try {
   const csvImported=await snapshot();
   assert.equal(csvImported.data.mediaTitles.length,beforeCsv.data.mediaTitles.length+2);assert.deepEqual(csvImported.data.watchRecords,beforeCsv.data.watchRecords);assert.deepEqual(csvImported.data.watchCycles,beforeCsv.data.watchCycles);
   const csvFilm=csvImported.data.mediaTitles.find(t=>t.title==='CSV film');assert.equal(csvFilm.status,'watched');assert.equal(csvImported.data.ratings.find(r=>r.titleId===csvFilm.id).score,0);
-  assert.equal(csvImported.data.historyCheckpoints.at(-1).coverage,'unknown');
-  assert.ok(csvImported.data.events.slice(beforeCsv.data.events.length).every(e=>e.source==='import'));
+  assert.deepEqual(addedTo(beforeCsv.data.historyCheckpoints,csvImported.data.historyCheckpoints).map(c=>c.coverage),['unknown']);
+  assert.ok(addedTo(beforeCsv.data.events,csvImported.data.events).every(e=>e.source==='import'));
   for(const old of beforeCsv.data.events)assert.deepEqual(csvImported.data.events.find(e=>e.id===old.id),old);
   await chooseCsv(csvText);await csvHost.locator('#csv-map-title').waitFor();await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();assert.equal(await csvHost.locator('#csv-counts').textContent(),'0 nieuw · 4 overgeslagen · 0 ongeldig');assert.ok(await csvHost.locator('#csv-commit').isDisabled());assert.deepEqual(await snapshot(),csvImported);
   // Restore an independent-key, older encrypted backup after CSV import.
@@ -654,8 +656,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Actuele stand bevestigd'));
   const afterCoverage=await snapshot();
   assert.equal(afterCoverage.data.historyCheckpoints.length,beforeCoverage.data.historyCheckpoints.length+1);
-  assert.equal(afterCoverage.data.historyCheckpoints.at(-1).coverage,'known');
-  assert.equal(afterCoverage.data.historyCheckpoints.at(-1).reason,'restore');
+  assert.deepEqual(addedTo(beforeCoverage.data.historyCheckpoints,afterCoverage.data.historyCheckpoints).map(c=>[c.coverage,c.reason]),[['known','restore']]);
   for(const old of beforeCoverage.data.events)assert.deepEqual(afterCoverage.data.events.find(e=>e.id===old.id),old);
   assert.deepEqual(afterCoverage.data.watchRecords,beforeCoverage.data.watchRecords);
   assert.equal(afterCoverage.device,beforeCoverage.device);
