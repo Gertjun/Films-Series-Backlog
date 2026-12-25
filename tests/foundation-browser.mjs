@@ -3,6 +3,7 @@ import {APP} from '../js/config.js';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
+import { legacyStorageConfig } from './legacy-storage-config.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=createServer(async(req,res)=>{
@@ -11,7 +12,7 @@ const server=createServer(async(req,res)=>{
   const path=url.pathname.slice('/films/'.length)||'index.html';
   const type=mime[extname(path)];
   if(!type || !/^[a-zA-Z0-9._/-]+$/.test(path) || path.split('/').includes('..')) return res.writeHead(404).end();
-  try {const bytes=await readFile(path);res.writeHead(200,{'Content-Type':type}).end(bytes);}catch{res.writeHead(404).end();}
+  try {const bytes=legacyStorageConfig(path,await readFile(path));res.writeHead(200,{'Content-Type':type}).end(bytes);}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
@@ -775,12 +776,8 @@ try {
   assert.equal(quota.flushError.targetRevision,quota.requestedRevision);
   assert.equal(quota.persistedRevision,quota.previousRevision);
   assert.equal(quota.unchanged,true);assert.equal(quota.readable,true);assert.equal(quota.pending,true);assert.equal(quota.persistedUnchanged,true);
-  // Known Core 1.10.0 defect: save() wraps the quota DOMException in Error,
-  // then getStorageStatus() matches the name instead of the message.
-  // This is a characterization of the pinned legacy defect, NOT a pass
-  // for quota diagnostics or capacity. Replace with the required specific
-  // status assertion when the official D33 release is integrated.
-  assert.deepEqual(quota.lastError,{name:'Error',message:'Opslaan is mislukt.'});
-  console.log('CAPACITY LIMIT / KNOWN LEGACY DIAGNOSTIC DEFECT: quota write and flush rejected; prior durable envelope intact, pending remains; generic status message requires official D33 fix',JSON.stringify(quota));
+  // Core 1.10.0 showed only a generic text here; the current pin names the cause.
+  assert.deepEqual(quota.lastError,{name:'Error',message:'De opslag op dit apparaat is vol.'});
+  console.log('CAPACITY LIMIT localStorage: quota write and flush rejected; prior durable envelope intact, pending remains, specific message',JSON.stringify(quota));
   await quotaContext.close();
 } finally {await browser?.close();await new Promise(r=>server.close(r));}

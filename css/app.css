@@ -84,3 +84,7 @@
 @media(prefers-reduced-motion:reduce){
  #app-root *{scroll-behavior:auto!important;}
 }
+
+/* Start- en herstelschermen van de IndexedDB-schil: gecentreerd, met ruimte. */
+#indexeddb-shell-root > .auth-card {margin:32px auto;padding:0 16px;box-sizing:border-box;}
+#indexeddb-shell-root > p[role=status] {margin:0 auto;padding:0 16px;max-width:400px;text-align:center;}

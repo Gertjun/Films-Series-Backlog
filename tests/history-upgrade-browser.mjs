@@ -3,6 +3,7 @@ import {APP} from '../js/config.js';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,join} from 'node:path';
+import {legacyStorageConfig} from './legacy-storage-config.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
 const oldRoot=process.env.FILMS_OLD_ROOT,previousRoot=process.env.FILMS_PREVIOUS_ROOT,lastRoot=process.env.FILMS_LAST_ROOT,seriesOldRoot=process.env.FILMS_SERIES_OLD_ROOT,d16OldRoot=process.env.FILMS_D16_OLD_ROOT,catalogOldRoot=process.env.FILMS_CATALOG_OLD_ROOT;
 const providerOldRoot=process.env.FILMS_PROVIDER_OLD_ROOT,serviceOldRoot=process.env.FILMS_SERVICE_OLD_ROOT;
@@ -20,7 +21,7 @@ const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/films/'))return res.writeHead(404).end();
  const path=url.pathname.slice(7)||'index.html',type=mime[extname(path)];
  if(!type||!/^[-a-zA-Z0-9._/]+$/.test(path)||path.split('/').includes('..'))return res.writeHead(404).end();
- try{const bytes=await readFile(join(root,path));res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'}).end(bytes);}catch{res.writeHead(404).end();}
+ try{const raw=await readFile(join(root,path)),bytes=root==='.'?legacyStorageConfig(path,raw):raw;res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'}).end(bytes);}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{

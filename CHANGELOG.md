@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.41.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Core v1.12.0 en de versleutelde kluis in IndexedDB. Een bestaande kluis van 0.40.0 gaat pas over na een bewuste keuze met wachtwoord. Terug naar een oudere versie kan alleen via een back-up of GitHub.
+- Start- en herstelschermen staan in het midden.
+- **Nog niet in gebruik nemen:** met Core v1.12.0 gaan na elke wissel van venster of tabblad het open scherm en ongeslagen invoer verloren, en werkt import via een bestandsvenster niet. `tests/focus-browser.mjs` toont dit aan. In 0.40.0 werkte dit wel.
+
 ## 0.40.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De historie-audit bewijst per groep een volledige lineaire ouderketen en gebruikt uitsluitend binnen die gecontroleerde keten een lokale causale index. Vertakte, omgekeerde, onvolledige of ambigue ketens behouden de bestaande DAG-route; alle structurele en inhoudelijke historiecontroles blijven verplicht. Geen Core-, schema-, provider- of benchmarkwijziging. Nieuwe gerichte regressietests; onafhankelijke exacte CI vereist.

@@ -9,18 +9,22 @@ export const APP = {
 
   // Semver. Bij ELKE release ook VERSION in sw.js gelijk ophogen,
   // anders krijgen geïnstalleerde apps de update niet.
-  version: '0.40.0',
+  version: '0.41.0',
   syncDetails: true,
   validatePayload: validateVaultPayload,
   reconcilePayload,
   restoreMode: 'merge',
-  coreVersion: '1.10.0',
+  coreVersion: '1.12.0',
 
   // UNIEK PER APP. Alle GitHub Pages-sites onder <gebruiker>.github.io
   // delen dezelfde origin en dus dezelfde localStorage. Zonder unieke
   // prefix overschrijven apps elkaars gegevens. Nooit meer wijzigen
   // nadat de app in gebruik is (anders is de lokale kluis "weg").
   storagePrefix: 'films-series-backlog',
+
+  // De versleutelde kluis staat in IndexedDB (Core D33/D34). Nooit terugzetten
+  // naar localStorage zodra de app in gebruik is: dan opent de kluis niet meer.
+  vaultStorageBackend: 'indexedDB',
 
   // Standaardlocatie van het versleutelde kluisbestand in je PRIVATE data-repo.
   // Tip: één data-repo voor al je apps, met per app een eigen map.

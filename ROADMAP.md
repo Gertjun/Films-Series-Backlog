@@ -22,3 +22,8 @@ WP8.3 en fase 5 blijven open; fase 8 75%, totaal 37/48 (77,1% ongewogen, 78,5% g
 ## WP8.3 — D18 geaccepteerd
 
 D18 geaccepteerd op 9 december 2026 ([besluit](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7557430265)). Nieuwe test-only benchmarkkandidaat met 45/120/300 s workerwatchdogs en afzonderlijke operatiedoelen, dezelfde oorspronkelijke datasets, baseline v0.27.0, drie samples, integriteitschecks en 3072 MiB heap; performancejobbudget 60 min wegens maximaal 53,5 min totale workerwatchdogs. Volledige onafhankelijke kandidaat-CI open. Runtime/cache v0.40.0, Core v1.10.0 ongewijzigd. Laatste runtime-CI 48327735335: functioneel 247/247 + beide Chromium groen, schaal 18/21, 13 gelijke gepaarde digests, kleine unlock +17,60% review-open; historisch 45s-resultaat blijft FAIL. WP8.3, D33, remote multipart en fysieke capaciteit afzonderlijk open. [D18-contract](docs/phase-8/performance-policy.md). Fase 8 75%, totaal 37/48 en 78,5% gewogen technisch/formeel. Geen fase 9, release of merge.
+
+## Kluis in IndexedDB (D19)
+
+- v0.41.0 op Core v1.12.0 staat klaar. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens; echte apparaten, passkeys en GitHub niet.
+- **Blokkeert ingebruikname:** Core haalt bij elk focusverlies het appscherm weg. Daardoor gaan het open scherm en ongeslagen invoer verloren en werken JSON- en CSV-import via een bestandsvenster niet. Oplossen in Core, niet in deze app.

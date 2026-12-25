@@ -6,7 +6,7 @@ on:
       - '**/*.md'
       - 'docs/**'
   pull_request:
-    branches: [main]
+    branches: [main, feature/phase-0-design]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -64,6 +64,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/films-service-old"
           git archive ddc69887b40598e076f9c47904d650a6a0a37300 | tar -x -C "$RUNNER_TEMP/films-service-old"
           FILMS_SERVICE_OLD_ROOT="$RUNNER_TEMP/films-service-old" FILMS_PROVIDER_OLD_ROOT="$RUNNER_TEMP/films-provider-old" FILMS_CATALOG_OLD_ROOT="$RUNNER_TEMP/films-catalog-old" FILMS_D16_OLD_ROOT="$RUNNER_TEMP/films-d16-old" FILMS_SERIES_OLD_ROOT="$RUNNER_TEMP/films-series-old" FILMS_LAST_ROOT="$RUNNER_TEMP/films-last" FILMS_PREVIOUS_ROOT="$RUNNER_TEMP/films-previous" FILMS_OLD_ROOT="$RUNNER_TEMP/films-old" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/history-upgrade-browser.mjs
+
+      - name: Toets nieuwe opslag en overzetten vanaf de laatste localStorage-versie
+        run: |
+          mkdir -p "$RUNNER_TEMP/films-localstorage"
+          git archive 97fe55919478af79b3522fe216b93e9585f3116c | tar -x -C "$RUNNER_TEMP/films-localstorage"
+          FILMS_LOCALSTORAGE_ROOT="$RUNNER_TEMP/films-localstorage" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/indexeddb-browser.mjs
+
+      - name: Toets import en ongeslagen invoer bij echt focusverlies
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/focus-browser.mjs
 
   performance:
     runs-on: ubuntu-latest
