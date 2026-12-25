@@ -1,12 +1,16 @@
 # Changelog
 
+## 0.41.1 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Hersteld: een geopend JSON- of CSV-importvoorbeeld, met ingevulde kolommen, blijft staan bij een ander venster en bij een synchronisatie zonder nieuwe gegevens, en is daarna gewoon te importeren. Voorheen werd het gewist.
+- Het voorbeeld verdwijnt nog steeds bij vergrendelen, pagina verlaten, een ander scherm, instellingen, na vijf minuten en als er echt nieuwe gegevens binnenkomen.
+
 ## 0.41.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Core v1.12.1 en de versleutelde kluis in IndexedDB. Een bestaande kluis van 0.40.0 gaat pas over na een bewuste keuze met wachtwoord. Terug naar een oudere versie kan alleen via een back-up of GitHub.
 - Start- en herstelschermen staan in het midden.
 - De kluis bewaart zijn lijsten voortaan in vaste volgorde (op id), dezelfde als na een synchronisatie. Voorheen kon een synchronisatie zonder nieuwe gegevens de volgorde wijzigen, waardoor Core het scherm opnieuw opbouwde en getypte tekst of een gekozen importbestand verloren ging. Een kluis met een andere volgorde wordt bij de eerste keer openen eenmalig herschreven; records wijzigen niet.
 - Het open scherm en ongeslagen invoer blijven staan bij een wissel van venster of tabblad en bij een synchronisatie zonder nieuwe gegevens. Importeren via een bestandsvenster werkt.
-- Bekende grens: een al geopend JSON- of CSV-importvoorbeeld verdwijnt bij elke vensterwissel en automatische synchronisatie, met een melding. Kies het bestand dan opnieuw.
 
 ## 0.40.0 – ontwikkelkandidaat (niet gepubliceerd)
 

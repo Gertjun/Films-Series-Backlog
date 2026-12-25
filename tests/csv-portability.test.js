@@ -88,3 +88,8 @@ test('CSV stale, discarded, pending, session abort in queue and persistence fail
  m.data=initialData();p=prep(m);let active=true;m.queued=async()=>{active=false;};await assert.rejects(commitCsvImport(m.ctx,p.handle,{isCurrent:()=>active}),/actueel/);assert.deepEqual(m.ctx.data,initialData());
  p=prep(m);await assert.rejects(commitCsvImport({...m.ctx,update:async fn=>{assert.ok(validateVaultPayload(fn(initialData())));throw Error('Persist failed');}},p.handle,{isCurrent:()=>true}),/Persist failed/);
 });
+test('CSV preview survives a renewed device ledger and keeps the live one',async()=>{
+ const ledger=lastSeenAt=>({version:1,devices:{'50000000-0000-4000-8000-000000000001':{createdAt:1,lastSeenAt,acknowledged:{}}},deletions:{}});
+ const m=mock({...initialData(),__pwaSync:ledger(1)}),p=prep(m);m.data={...initialData(),__pwaSync:ledger(2)};
+ assert.deepEqual(await commitCsvImport(m.ctx,p.handle,{isCurrent:()=>true}),{changed:true,added:1});assert.deepEqual(m.ctx.data.__pwaSync,ledger(2));
+});

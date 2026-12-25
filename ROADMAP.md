@@ -25,7 +25,6 @@ D18 geaccepteerd op 9 december 2026 ([besluit](https://github.com/Gertjun/Films-
 
 ## Kluis in IndexedDB (D19)
 
-- v0.41.0 op Core v1.12.1 staat klaar. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens; echte apparaten, passkeys en GitHub niet.
+- v0.41.1 op Core v1.12.1 staat klaar. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens; echte apparaten, passkeys en GitHub niet.
 - Scherm en invoer blijven bij een vensterwissel: opgelost met Core v1.12.1. Voor ingebruikname nog nodig: akkoord van Geert voor merge en voor gebruik, en vooraf een versleutelde back-up.
-- **Open importvoorbeeld verdwijnt** bij elke vensterwissel en automatische synchronisatie (JSON en CSV), omdat de schermen het wissen zodra Core `getExternalRequestSignal()` afbreekt. In 0.40.0 gebeurde dat alleen bij een verborgen tabblad. Oplossen in deze app, met een proef waarin het voorbeeld al open staat.
 - De vaste volgorde in de kluis (D20) maakt de historiecontrole trager bij grote kluizen die nog nooit zijn samengevoegd. Een snelle route die niet van de volgorde afhangt, is mogelijk; nog niet gebouwd.
