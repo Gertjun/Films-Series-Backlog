@@ -77,3 +77,16 @@ Bouw van stap 2 uit het [ontwerp](phase-5/tmdb-design.md), na afzonderlijk akkoo
 - P3: de versleutelde herstelkopieën van de apparaatinstellingen bevatten na ontsleutelen het token. Dat zijn er drie: `apparaatinstellingen-herstel.json` bij een opslagprobleem, en `apparaatinstellingen-conflict-lokaal.json` en `apparaatinstellingen-conflict-opslag.json` bij een opslagconflict. De kluiskopieën en de gewone back-up bevatten het niet. Getoetst in de gebruikte IndexedDB-opslag. De opdrachtgever vindt dit op 28 december 2026 toelaatbaar, omdat de kopieën versleuteld zijn (zie DECISIONS.md, D17).
 - P7: tekst en JustWatch-vermelding getoetst; het logo is NOT RUN omdat het bestand ontbreekt.
 - P8 toetst namen, focus, contrast en toetsenbord in Chromium. Een echte schermlezer, Safari, iPhone, iPad en Windows zijn NOT RUN. P10 hoort bij stap 2 (posters).
+
+## 0.44.0 – echte koppeling met TMDB (28 december 2026)
+Akkoord en grenzen staan in DECISIONS.md (D17, echte koppeling en afbeeldingen). Er is geen token gebruikt en geen verzoek naar de TMDB-API gedaan; alle proeven gebruiken verzonnen antwoorden.
+
+- **Token:** alleen het API-leestoken, na een geslaagde proefaanvraag bewaard onder `tmdb` in de versleutelde apparaatinstellingen. Uitschakelen wist het token en het proeftoken van 0.42.0.
+- **Afbeeldingen:** `js/screens/poster.js` vervangt elementen met `data-cover` die in beeld zijn. Opgehaald met `no-store`, zonder token, cookies of verwijzer. Alleen JPEG, PNG of WebP tot 2 MiB, herkend aan de inhoud. Samen hoogstens 48 MiB.
+- **Juiste titel:** er is geen blijvende koppeling, dus de app zoekt elke sessie op titel, soort en jaar. Hij toont alleen een afbeelding bij precies één passende titel, of als één titel minstens 100 stemmen en twintig keer zoveel stemmen heeft als de volgende. Anders blijft de getekende omslag staan.
+- **Wissen:** bij een ander venster, vergrendelen en uitschakelen. Na terugkeer laden de afbeeldingen opnieuw. Binnen een sessie blijven ze staan bij het wisselen van scherm. Wissen bewijst niet dat geheugen fysiek is overschreven.
+- **Tempo:** hoogstens 10 aanvragen per seconde en 4 tegelijk, in plaats van 2 per seconde, omdat elke titel in beeld een zoekvraag kost. TMDB noemt ongeveer 40 per seconde als grens. Bij een weigering wacht de hele app.
+- **Paginabeleid:** `connect-src` krijgt alleen `https://api.themoviedb.org` en `https://image.tmdb.org`. `img-src` blijft gelijk; afbeeldingen komen via het geheugen in beeld.
+- **Logo:** `icons/tmdb.svg` is het ongewijzigde bestand "Primary short (blue)" van de [logopagina van TMDB](https://www.themoviedb.org/about/logos-attribution), SHA-256 `8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c`.
+- **Proeven:** P1 tot en met P11 in `tests/tmdb-browser.mjs`, `tests/tmdb-session.test.js` en `tests/tmdb-synthetic.test.js`. P10 (posters) is nieuw.
+- **NOT RUN:** een echt token, of TMDB verzoeken vanuit deze app toelaat (CORS), iPhone, iPad, Windows en een echte schermlezer.

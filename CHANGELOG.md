@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.44.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Nieuw: echte koppeling met TMDB, met een eigen API-leestoken. De app bewaart het token pas nadat TMDB het heeft geaccepteerd, versleuteld en alleen op dit apparaat.
+- Nieuw: echte afbeeldingen bij titels die in beeld zijn. Ze blijven alleen in het werkgeheugen en verdwijnen bij een ander venster, vergrendelen en uitschakelen. Bij twijfel, zonder internet of bij een fout blijft de getekende omslag staan.
+- Opzoeken bij TMDB gebruikt echte gegevens. De verzonnen gegevens zitten niet meer in de app.
+- Het officiële TMDB-logo en de vaste tekst staan bij de gegevens en in Instellingen.
+- De app mag verbinding maken met api.themoviedb.org en image.tmdb.org, en doet dat alleen als TMDB is ingeschakeld.
+- Geen wijziging van datamodel of Core.
+
 ## 0.42.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Nieuw: Instellingen > Filmgegevens en bronnen, met uitleg over privacy, land voor streamingaanbod en de bronvermelding van TMDB en JustWatch.

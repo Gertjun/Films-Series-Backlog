@@ -1,5 +1,7 @@
 # Films & Series Backlog
 
+28 december 2026 · Kandidaat 0.44.0 maakt met een eigen token [verbinding met TMDB](docs/phase-5.md) voor afbeeldingen en gegevens, alleen in het werkgeheugen. Niet gepubliceerd en nog niet met een echt token getest.
+
 28 december 2026 · Kandidaat 0.42.0 voegt de [TMDB-schermen met verzonnen gegevens](docs/phase-5.md) toe, zonder verbinding met TMDB. Niet gepubliceerd; de D17-poorten blijven gesloten.
 
 28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en na een bevestigde appinstelling. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.

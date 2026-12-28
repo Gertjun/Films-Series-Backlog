@@ -38,6 +38,8 @@
 .tmdb-lookup {border-left:3px solid var(--accent);padding-left:12px;min-width:0;overflow-wrap:anywhere;}
 .tmdb-lookup > summary {font-weight:600;}
 .tmdb-lookup > .stack {padding-bottom:8px;}
+.tmdb-credit {display:grid;gap:4px;padding-block:8px;}
+.tmdb-logo {width:123px;height:16px;}
 .tmdb-result {border-top:1px solid var(--border);padding-top:10px;}
 .tmdb-facts {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;}
 .tmdb-facts dt {color:var(--muted);}
