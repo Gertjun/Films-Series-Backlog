@@ -89,4 +89,5 @@ Akkoord en grenzen staan in DECISIONS.md (D17, echte koppeling en afbeeldingen).
 - **Paginabeleid:** `connect-src` krijgt alleen `https://api.themoviedb.org` en `https://image.tmdb.org`. `img-src` blijft gelijk; afbeeldingen komen via het geheugen in beeld.
 - **Logo:** `icons/tmdb.svg` is het ongewijzigde bestand "Primary short (blue)" van de [logopagina van TMDB](https://www.themoviedb.org/about/logos-attribution), SHA-256 `8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c`.
 - **Proeven:** P1 tot en met P11 in `tests/tmdb-browser.mjs`, `tests/tmdb-session.test.js` en `tests/tmdb-synthetic.test.js`. P10 (posters) is nieuw.
+- **Omslag op de titelpagina:** staande posters worden daar bijgesneden tot een liggend beeld. De titelpagina zelf is de volgende stap van D23.
 - **NOT RUN:** een echt token, of TMDB verzoeken vanuit deze app toelaat (CORS), iPhone, iPad, Windows en een echte schermlezer.

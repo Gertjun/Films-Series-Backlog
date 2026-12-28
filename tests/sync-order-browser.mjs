@@ -3,7 +3,7 @@
 // Real focus loss, two devices and a synthetic GitHub. Synthetic data only.
 // Needs a Core that keeps the view: 1.12.1 or later.
 import assert from 'node:assert/strict';
-import {fixture,form,create,go,lock,unlock,addFilm,until,password} from './browser-fixture.mjs';
+import {fixture,form,create,go,lock,unlock,addFilm,until,password,openPanel,openTools} from './browser-fixture.mjs';
 const site=await fixture(),only=process.env.ONLY;let failed=0,passed=0;
 const connection={owner:'fixture',repo:'data',token:'synthetic-token-only'},half='Half getypt';
 // put: undefined works, 'lost' stores the file but its answer never arrives,
@@ -72,23 +72,23 @@ const portable=page=>page.evaluate(async()=>{const {encodePortable}=await import
 // What the user has in hand when the sync runs, and how to see it survived.
 const inputs={
  async tekst(a){
-  await go(a.page,'library');await draft(a.page).fill(half);
+  await go(a.page,'library');await openPanel(a.page,'film-add-panel');await draft(a.page).fill(half);
   return {leave:()=>a.leave(),async check(){assert.equal(await draft(a.page).count(),1,'library is gone');assert.equal(await draft(a.page).inputValue(),half,'typed text is gone');}};
  },
  async importbestand(a){
-  await go(a.page,'overview');const text=await portable(a.page);
+  await go(a.page,'overview');await openTools(a.page);const text=await portable(a.page);
   const [dialog]=await Promise.all([a.page.waitForEvent('filechooser'),a.page.locator('#portable-file').click()]);
   return {async leave(){await a.leave();await dialog.setFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from(text)});},
    check:()=>a.page.locator('#portable-commit').waitFor({timeout:4000}).catch(()=>{throw Error('chosen import file is gone');})};
  },
  // A preview that is already open must stay, and must still import.
  async 'open JSON-voorbeeld'(a){
-  await go(a.page,'overview');const buffer=Buffer.from(await portable(a.page));
+  await go(a.page,'overview');await openTools(a.page);const buffer=Buffer.from(await portable(a.page));
   await a.page.locator('#portable-file').setInputFiles({name:'x.json',mimeType:'application/json',buffer});await a.page.locator('#portable-commit').waitFor();
   return {leave:()=>a.leave(),async check(){assert.equal(await a.page.locator('#portable-commit').count(),1,'open preview is gone');await a.page.locator('#portable-commit').click();await until(a.page,['Import']);}};
  },
  async 'open CSV-voorbeeld'(a){
-  await go(a.page,'overview');await a.page.locator('#csv-file').setInputFiles({name:'x.csv',mimeType:'text/csv',buffer:Buffer.from('X;Y\nImport;film')});
+  await go(a.page,'overview');await openTools(a.page);await a.page.locator('#csv-file').setInputFiles({name:'x.csv',mimeType:'text/csv',buffer:Buffer.from('X;Y\nImport;film')});
   await a.page.locator('#csv-map-title').selectOption('0');await a.page.locator('#csv-map-type').selectOption('1');await a.page.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
   return {leave:()=>a.leave(),async check(){assert.equal(await a.page.locator('#csv-commit').count(),1,'open preview is gone');assert.equal(await a.page.locator('#csv-map-title').inputValue(),'0');await a.page.locator('#csv-commit').click();await until(a.page,['Import']);}};
  }
@@ -139,7 +139,7 @@ try{
   await probe('versturen komt aan, antwoord gaat verloren: '+what+' blijft',async keep=>{
    const remote=github(),a=await keep(first(remote,titles));for(const title of added)await addFilm(a.page,title);
    const {serial}=remote;remote.put='lost';
-   if(what==='tekst')await go(a.page,'library'),await draft(a.page).fill(half);
+   if(what==='tekst')await go(a.page,'library'),await openPanel(a.page,'film-add-panel'),await draft(a.page).fill(half);
    await a.leave();await a.later();await a.back();
    await a.page.getByText(/Synchronisatie of statuscontrole niet bevestigd/).waitFor();assert.ok(remote.serial>serial,'the upload did arrive');
    await a.page.locator('[data-action=reveal]').click();await visible(a.page);
@@ -171,8 +171,9 @@ try{
   const remote=github(),a=await keep(first(remote,titles)),b=await keep(second(remote));
   await b.page.evaluate(async()=>{const {executeFilmAction}=await import('./js/domain/films.js');await executeFilmAction(globalThis.appContext,{type:'setMovieStatus',titleId:globalThis.appContext.data.mediaTitles.find(t=>t.title==='Film twee').id,status:'watched'});});
   await syncNow(b);await a.page.bringToFront();const use=await inputs.tekst(a);
-  const row=a.page.locator('#film-list .film-row').filter({hasText:'Film twee'}),shown=await row.innerText();
-  await returnAndSync(a,use);assert.notEqual(await row.innerText(),shown);
+  const row=a.page.locator('#film-list .film-row').filter({hasText:'Film twee'});assert.equal(await row.count(),1);
+  await returnAndSync(a,use);assert.equal(await row.count(),0,'a seen film leaves the list');
+  await a.page.locator('[data-view=seen]').first().click();await row.waitFor({timeout:4000});
  });
  for(const what of ['open JSON-voorbeeld','open CSV-voorbeeld']){
   await probe('echt nieuwe film van een ander apparaat: '+what+' vervalt en importeert niets',async keep=>{

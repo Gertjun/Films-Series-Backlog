@@ -4,7 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { legacyStorageConfig } from './legacy-storage-config.mjs';
-import { addedTo } from './browser-fixture.mjs';
+import { addedTo,openPanel,openTools } from './browser-fixture.mjs';
+// Geschiedenis and Cijfers are the two parts of the Terugblik screen.
+async function lookBack(page,part){await page.locator('.app-nav-btn[data-screen=history]').click();await page.locator('[data-lookback='+part+']').click();}
+// The list opens on the unseen titles; the status filter shows all of them.
+const allTitles=(page,kind)=>page.locator('#'+kind+'-filters [name=status]').selectOption('all');
+async function openScreen(page,id,kind){await page.locator('.app-nav-btn[data-screen='+id+']').click();await openPanel(page,kind+'-add-panel');await openPanel(page,kind+'-filter-panel');}
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{
@@ -39,14 +44,15 @@ try {
   await page.locator('#screen-app').waitFor();
   await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();
   console.log('Synthetische lege kluis setup + render (ms):',Math.round(performance.now()-setupStart));
-  for(const [id,title] of [['library','Nog geen titels'],['history','Nog geen kijkgeschiedenis'],['analysis','Nog geen analysegegevens']]){
-    await page.locator('.app-nav-btn[data-screen='+id+']').click();
+  for(const [id,title] of [['library','Nog geen titels'],['series','Nog geen titels'],['history','Nog geen kijkgeschiedenis'],['analysis','Nog geen analysegegevens']]){
+    if(id==='history'||id==='analysis')await lookBack(page,id);else await page.locator('.app-nav-btn[data-screen='+id+']').click();
     await page.getByText(title,{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   }
   await page.locator('.app-nav-btn[data-screen=settings]').click();
   await page.locator('#dlg-settings').waitFor();
   await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await openTools(page);
   await page.getByRole('combobox',{name:'Thema'}).selectOption('black');
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
   await page.evaluate(async()=>{ const v=await import('./js/core/vault.js'); if(v.getData().appId!=='films-series-backlog'||v.getData().stage!=='domain'||!Array.isArray(v.getData().events)) throw Error('app identity'); try{await v.setData({schema:1,items:[]});}catch{return;}throw Error('foreign payload accepted');});
@@ -135,7 +141,7 @@ try {
   await page.locator('#dlg-settings').waitFor({state:'hidden'});
   await page.setViewportSize({width:1280,height:800});
   await page.locator('.app-nav-btn[data-screen=library]').click();
-  await page.getByRole('heading',{name:'Bibliotheek',exact:true}).waitFor();
+  await page.locator('[data-screen-title]').filter({hasText:'Films'}).waitFor();
   await page.locator('#service-manager summary').click();
   await page.locator('#service-create [name=name]').fill('Synthetische kijkdienst');
   await page.locator('#service-create [name=region]').fill('NL');
@@ -143,6 +149,7 @@ try {
   await page.locator('#service-create [type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices.length===1);
   const serviceId=await page.evaluate(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].id);
+  await openPanel(page,'film-add-panel');await openPanel(page,'film-filter-panel');
   await page.locator('#film-add [name=title]').fill('Offline film');
   await page.locator('#film-add [type=submit]').click();
   try{
@@ -204,7 +211,10 @@ try {
   await managed.getByRole('button',{name:'Collectie archiveren'}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].archived===true);
   assert.equal(await page.locator('#film-filters [name=collection] option[value="'+collectionId+'"]').count(),0);
-  assert.ok(await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).count());
+  // Seen, so no longer on the list but under "Bekeken".
+  assert.equal(await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).count(),0);
+  await page.locator('[data-library] [data-view=seen]').click();
+  assert.equal(await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).count(),1);
   assert.equal(await page.locator('#film-collection-existing option[value="'+collectionId+'"]').count(),0);
   await managed.getByRole('button',{name:'Collectie herstellen'}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().collections[0].archived===false);
@@ -222,12 +232,14 @@ try {
   assert.equal(await page.locator('#film-filters [name=query]').inputValue(),'Alternate offline');
   assert.equal(await page.locator('#film-filters [name=genre]').inputValue(),'genre:drama');
   assert.equal(await page.locator('#film-list .film-row').count(),1);
+  await page.locator('#film-list .film-row').click();
   await page.getByRole('button',{name:'Film verwijderen',exact:true}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt!==null));
   await page.locator('#film-filters [name=removed]').check();
   await page.locator('#film-list .film-row').filter({hasText:'Offline film gewijzigd'}).click();
   await page.getByRole('button',{name:'Film herstellen',exact:true}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt===null));
+  await openScreen(page,'series','series');
   await page.locator('#series-add [name=title]').fill('Offline serie');
   await page.locator('#series-add [type=submit]').click();
   await page.locator('#series-list [data-series-id]').filter({hasText:'Offline serie'}).click();
@@ -313,13 +325,16 @@ try {
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().streamingServices[0].archived===true);
   const afterArchive=await page.evaluate(async()=>{const d=(await import('./js/core/vault.js')).getData();return {watches:d.watchRecords,events:d.events};});
   assert.deepEqual(afterArchive.watches,beforeServices.watches);addedTo(beforeServices.events,afterArchive.events);
+  await openPanel(page,'film-filter-panel');
   await page.locator('#film-filters [name=service]').selectOption(serviceId);
   assert.equal(await page.locator('#film-list .film-row').count(),1);
   await page.locator('#film-list .film-row').click();
   assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),0);
   assert.ok(await page.locator('[data-watch-id]').filter({hasText:'Synthetische kijkdienst (NL) · gearchiveerd'}).count());
+  await openScreen(page,'series','series');
   await page.locator('#series-filters [name=service]').selectOption(serviceId);
   assert.equal(await page.locator('#series-list [data-series-id]').count(),1);
+  await openScreen(page,'library','film');await page.locator('#film-list .film-row').click();
   const knownWatch=afterArchive.watches.find(w=>w.episodeId===null&&w.serviceId===serviceId);
   const watchRow=page.locator('[data-watch-id="'+knownWatch.id+'"]');
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
@@ -329,7 +344,7 @@ try {
   await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
   const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id).sort((a,b)=>a.createdAt-b.createdAt);},knownWatch.id);
   assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
-  await page.locator('#film-filters [name=service]').selectOption('all');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
+  await page.locator('#film-filters [name=service]').selectOption('all');await allTitles(page,'film');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
   await watchRow.locator('[name=serviceId]').selectOption(serviceId);
   await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();
@@ -351,7 +366,7 @@ try {
     await v.setData((await import('./js/data/foundation.js')).inMergeOrder(c.data));await v.flush();
   });
   const beforeAnalysis=await snapshot(),analysisRequests=providerRequests.length;
-  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await lookBack(page,'analysis');
   await page.locator('#analysis-year').fill('2026');
   await page.getByRole('button',{name:'Toon analyse',exact:true}).click();
   await page.locator('#analysis-coverage').waitFor();
@@ -385,12 +400,12 @@ try {
   assert.equal(providerRequests.length,analysisRequests);
   await page.locator('.app-nav-btn[data-screen=overview]').click();
   await page.locator('#dashboard-metrics').waitFor();
-  await page.getByRole('heading',{name:'Komende bekende afleveringen',exact:true}).waitFor();
-  const target=page.locator('.dashboard-row').filter({hasText:'Analysis reference fixture'}).first();
-  await target.click();
+  await page.getByRole('heading',{name:'Verder kijken',exact:true}).waitFor();
+  await page.getByRole('searchbox',{name:'Zoek een film of serie'}).fill('analysis ref');
+  await page.locator('[data-dashboard-title]:visible').filter({hasText:'Analysis reference fixture'}).click();
   await page.getByRole('heading',{name:'Analysis reference fixture',exact:true}).waitFor();
   assert.deepEqual(await snapshot(),beforeAnalysis);
-  await page.locator('.app-nav-btn[data-screen=history]').click();
+  await lookBack(page,'history');
   await page.getByRole('heading',{name:'Bekende kijkdatum',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Onbekende kijkdatum',exact:true}).waitFor();
   const historyRow=page.locator('[data-history-watch]').filter({hasText:'Analysis reference fixture'});
@@ -398,10 +413,11 @@ try {
   await historyRow.getByRole('button',{name:'Open titel en kijkmomenten'}).click();
   await page.getByRole('heading',{name:'Analysis reference fixture',exact:true}).waitFor();
   assert.deepEqual(await snapshot(),beforeAnalysis);
-  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await lookBack(page,'analysis');
   await page.locator('#analysis-coverage').waitFor();
   // Real offline JSON download and import: file contains personal data only.
   await page.locator('.app-nav-btn[data-screen=overview]').click();
+  await openTools(page);
   const portable=page.locator('#portable-data');
   const beforePortable=await snapshot(),requestsPortable=providerRequests.length;
   const downloadPromise=page.waitForEvent('download');
@@ -520,7 +536,7 @@ try {
   await page.getByRole('button',{name:'Technische Core-export (JSON)',exact:true}).waitFor();
   await page.locator('.app-nav-btn[data-screen=overview]').click();
   await page.locator('#dlg-settings').waitFor({state:'hidden'});
-  await page.locator('.app-nav-btn[data-screen=library]').click();
+  await openScreen(page,'library','film');
   const search=page.locator('#film-filters [name=query]');
   await search.fill('CSV film');
   const film=page.locator('[data-film-id]').filter({hasText:'CSV film'});
@@ -530,6 +546,7 @@ try {
   assert.ok(await heading.evaluate(el=>document.activeElement===el));
   await page.getByRole('button',{name:'Detail sluiten',exact:true}).click();
   assert.ok(await film.evaluate(el=>document.activeElement===el));
+  await openScreen(page,'series','series');
   const seriesSearch=page.locator('#series-filters [name=query]');
   await seriesSearch.fill('CSV serie');
   const seriesRow=page.locator('[data-series-id]').filter({hasText:'CSV serie'});
@@ -541,15 +558,17 @@ try {
   for(const [width,height] of [[320,640],[390,844],[640,400],[768,1024],[1280,800]]){
     await page.setViewportSize({width,height});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.locator('.app-nav-btn[data-screen=library]').click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.ok(await film.evaluate(el=>el.getBoundingClientRect().height>=44));
+    await page.locator('.app-nav-btn[data-screen=series]').click();
     assert.ok(await seriesRow.evaluate(el=>el.getBoundingClientRect().height>=44));
     await page.locator('.app-nav-btn[data-screen=overview]').click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     await page.locator('.app-nav-btn[data-screen=history]').click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-    await page.locator('.app-nav-btn[data-screen=analysis]').click();
+    await lookBack(page,'analysis');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-    await page.locator('.app-nav-btn[data-screen=library]').click();
   }
   await page.locator('.app-nav-btn[data-screen=overview]').click();
   const themeSelect=page.locator('#app-root label').filter({has:page.getByText('Thema',{exact:true})}).locator('select');
@@ -592,7 +611,7 @@ try {
   assert.deepEqual(afterCoverage.data.watchRecords,beforeCoverage.data.watchRecords);
   assert.equal(afterCoverage.device,beforeCoverage.device);
   console.log('PASS: actual CSV lock purge, metadata settings purge and explicit current coverage confirmation without historical rewrite');
-  await page.locator('.app-nav-btn[data-screen=analysis]').click();
+  await lookBack(page,'analysis');
   await page.locator('#analysis-coverage').waitFor();
   console.log('PASS: actual offline personal JSON download/roundtrip, validated preview, navigation/lock purge, transactional import, key/device retention, idempotency');
   // A top-layer chart must also disappear on the Core privacy boundary.
@@ -621,8 +640,8 @@ try {
     const d=performanceFixture('small');await v.setData(d);await v.flush();
     return {films:d.mediaTitles.filter(t=>t.type==='movie').map(t=>t.id),series:d.mediaTitles.filter(t=>t.type==='series').map(t=>t.id),bytes:new TextEncoder().encode(localStorage.getItem(v.KEYS.vault)).byteLength};
   });
-  await scale.locator('.app-nav-btn[data-screen=library]').click();
   for(const [kind,ids,attr,formId] of [['film',scaleFixture.films,'data-film-id','film-filters'],['series',scaleFixture.series,'data-series-id','series-filters']]){
+    const screen=kind==='film'?'library':'series';await openScreen(scale,screen,kind);await allTitles(scale,kind);
     const list=scale.locator('#'+kind+'-list'),rows=list.locator('['+attr+']'),rowIds=()=>rows.evaluateAll((els,name)=>els.map(el=>el.getAttribute(name)),attr);
     assert.equal(await rows.count(),40);const first=await rowIds();
     assert.match(await list.textContent(),/1–40 van 50/);
@@ -635,7 +654,7 @@ try {
     await scale.getByRole('button',{name:'Detail sluiten',exact:true}).click();
     assert.ok(await rows.first().evaluate(el=>el===document.activeElement));
     await scale.locator('.app-nav-btn[data-screen=overview]').click();
-    await scale.locator('.app-nav-btn[data-screen=library]').click();
+    await scale.locator('.app-nav-btn[data-screen='+screen+']').click();
     assert.equal(await list.getAttribute('data-page'),'1');assert.equal(await rows.count(),10);
     await scale.locator('#'+formId+' [name=query]').fill(kind==='film'?'Synthetic movie 00099':'Synthetic series 00049');
     assert.equal(await list.getAttribute('data-page'),'0');assert.equal(await rows.count(),1);
@@ -643,6 +662,7 @@ try {
     assert.equal(await rows.count(),40);
   }
   await scale.locator('.app-nav-btn[data-screen=overview]').click();
+  await openTools(scale);
   const theme=scale.getByRole('combobox',{name:'Thema'});
   await theme.selectOption('');
   const colors=()=>scale.evaluate(()=>{

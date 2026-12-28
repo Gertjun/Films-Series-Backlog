@@ -36,7 +36,9 @@ function wake(delays=[300,1000,3000]){
   if(delays.length>1)wake(delays.slice(1));
  },delays[0]);
 }
-if(globalThis.document){
+let listening=false;
+function listen(){
+ if(listening)return;listening=true;
  addEventListener('focus',()=>wake());addEventListener('online',()=>{if(session)pump();else wake();});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});
 }
@@ -144,6 +146,7 @@ function show(slot,url){
 /** Call after every render; safe to repeat for the same root. */
 export function attachPosters(root,ctx){
  try{
+  listen();
   let view=views.get(root);
   if(!view){view=createView(root);views.set(root,view);}
   view.use(ctx);

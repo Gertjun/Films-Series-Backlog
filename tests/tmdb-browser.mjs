@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
 import {TMDB_NOTICE} from '../js/provider/tmdb-normalization.js';
 import {TOKEN,REFUSED,answer} from './tmdb-fixtures.mjs';
-import {fixture,form,data,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
+import {fixture,form,data,unlock,create,go,lock,status,addFilm,password,openPanel,openTools,closeDetail} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_0412_ROOT;assert.ok(oldRoot,'Archive version 0.41.2.');
 const shots=process.env.FILMS_SCREENSHOT_DIR,FILM='Voorbeeldfilm Aurora';
 const site=await fixture();
@@ -35,7 +35,9 @@ async function enable(page){
  await settings(page).getByText('Ingeschakeld. TMDB accepteert het token.').waitFor();
 }
 async function openTitle(page,title=FILM,kind='film'){
- await go(page,'library');await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();
+ await go(page,kind==='series'?'series':'library');
+ await closeDetail(page);
+ await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();
  await block(page).locator('summary').first().click();
 }
 async function search(page,query,year=''){
@@ -69,6 +71,8 @@ const probes={
   assert.equal(await page.locator('#tmdb-notice').textContent(),TMDB_NOTICE);
   assert.deepEqual(tmdb,[],'nothing goes out before the user switches it on');
   await enable(page);
+  // The covers in the list ask first; opening a title then uses those pictures.
+  await go(page,'library');await page.locator('#film-list img[data-cover]').waitFor();
   tmdb.length=0;const before=await stored(page),payload=JSON.stringify(await data(page));
   await openTitle(page);assert.equal(await block(page).locator('[name=tmdbQuery]').inputValue(),FILM);
   assert.equal(tmdb.length,0,'opening sends nothing');
@@ -108,7 +112,7 @@ const probes={
   assert.deepEqual(await own(),{other:'keep',second:'keep',tmdb:{enabled:true,token:TOKEN,region:'DE'}});
   assert.ok(!(await stored(page)).includes(TOKEN));assert.ok(!JSON.stringify(await data(page)).includes(TOKEN));
   assert.ok(!page.url().includes(TOKEN));assert.ok(!(await page.content()).includes(TOKEN));
-  await go(page,'overview');
+  await go(page,'overview');await openTools(page);
   const [json]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Persoonlijke JSON exporteren'}).click()]);
   assert.ok(!(await readFile(await json.path(),'utf8')).includes(TOKEN));
   await go(page,'settings');await page.locator('[data-action=settings-page-backup]').click();
@@ -130,7 +134,7 @@ const probes={
    const db=r.result,tx=db.transaction(db.objectStoreNames[0],'readwrite'),cursor=tx.objectStore(db.objectStoreNames[0]).openCursor();
    cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;c.update({...c.value,revision:crypto.randomUUID()});c.continue();};
    tx.oncomplete=()=>{db.close();ok();};tx.onabort=no;};}),APP.storagePrefix);
-  await page.locator('#film-add [name=title]').fill('Conflict');await page.locator('#film-add [type=submit]').click();
+  await openPanel(page,'film-add-panel');await page.locator('#film-add [name=title]').fill('Conflict');await page.locator('#film-add [type=submit]').click();
   const save=async action=>{const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-action='+action+']').click()]);return [file.suggestedFilename(),await readFile(await file.path(),'utf8')];};
   const files=[await save('export-vault'),await save('export-device')];
   await page.locator('[data-action=prepare-conflict]').click();await page.locator('[data-action=save-conflict-0]').waitFor();
@@ -171,7 +175,9 @@ const probes={
   assert.equal(await block(page).getByText('Voorbeeldabonnement').count(),0);
   await page.evaluate(()=>globalThis.expireAll());await wiped();await gone(page);
   await block(page).getByRole('button',{name:'Opnieuw zoeken'}).click();await openDetail(page);
-  await block(page).getByRole('button',{name:'Sluiten en wissen'}).click();await gone(page);assert.equal(await block(page).evaluate(e=>e.open),false);
+  await block(page).getByRole('button',{name:'Sluiten en wissen'}).click();
+  // The toggle event of a details element follows the click a moment later.
+  await page.waitForFunction(()=>!document.querySelector('#tmdb-lookup > .stack').childElementCount,null,{timeout:1000});await gone(page);assert.equal(await block(page).evaluate(e=>e.open),false);
   for(const leave of [()=>go(page,'overview'),()=>go(page,'settings')]){await openTitle(page);await openDetail(page);await leave();await gone(page);}
   await openTitle(page);await openDetail(page);await lock(page);await gone(page);
   await status(page);await unlock(page);await gone(page);
@@ -196,7 +202,7 @@ const probes={
  async 'P8 bediening: 320 tot 1280 px, alle thema’s, toetsenbord, namen en focus; serie met seizoen'(){
   const {context,page,outside,errors}=await session({width:320});
   await page.goto(site.url);await create(page);await addFilm(page,FILM);
-  await page.locator('#series-add [name=title]').fill('Voorbeeldserie Atlas');await page.locator('#series-add [type=submit]').click();
+  await go(page,'series');await openPanel(page,'series-add-panel');await page.locator('#series-add [name=title]').fill('Voorbeeldserie Atlas');await page.locator('#series-add [type=submit]').click();
   await page.locator('[data-series-id]').filter({hasText:'Voorbeeldserie Atlas'}).waitFor();
   const fits=async what=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,what);
   const shot=async(name,part=settings)=>{if(!shots)return;const size=page.viewportSize();await page.setViewportSize({width:size.width,height:2600});await part(page).screenshot({path:shots+'/'+name+'.png'});await page.setViewportSize(size);};
@@ -253,43 +259,40 @@ const probes={
   await page.goto(site.url);await create(page);
   const names=[FILM,'Voorbeeldfilm Dubbel','Voorbeeldfilm Bekend','Voorbeeldfilm Kapot','Voorbeeldfilm Kaal','Bestaat niet bij TMDB'];
   for(const name of names)await addFilm(page,name);
-  // A shelf like the app's own: a drawn cover for every title, one far below.
-  const shelf=()=>page.evaluate(async()=>{
-   const {attachPosters}=await import('./js/screens/poster.js');
-   const root=document.createElement('div');root.id='shelf';
-   for(const [i,t] of globalThis.appContext.data.mediaTitles.sort((a,b)=>a.title.localeCompare(b.title)).entries()){
-    const box=document.createElement('div');box.dataset.name=t.title;if(t.title==='Voorbeeldfilm Bekend')box.dataset.far='';
-    box.innerHTML='<svg class="cover" width="60" height="90" aria-hidden="true"></svg>';box.firstChild.dataset.cover=t.id;root.append(box);
-   }
-   const far=root.querySelector('[data-far]'),gap=document.createElement('div');gap.style.height='3000px';root.append(gap,far);
-   document.querySelector('#shelf')?.remove();document.querySelector('#app-root').prepend(root);scrollTo(0,0);attachPosters(root,globalThis.appContext);
+  await page.setViewportSize({width:390,height:1800});
+  // One film far below the others, so that it starts out of view.
+  await page.evaluate(()=>{
+   const far=globalThis.appContext.data.mediaTitles.find(t=>t.title==='Voorbeeldfilm Bekend'),sheet=new CSSStyleSheet();
+   sheet.replaceSync('#film-list :has(> [data-film-id="'+far.id+'"]){order:99;margin-top:3000px}');document.adoptedStyleSheets=[sheet];
   });
-  const shown=()=>page.locator('#shelf img[data-cover]').evaluateAll(xs=>xs.map(x=>x.parentElement.dataset.name+(x.complete&&x.naturalWidth===342&&x.alt===''&&x.className==='cover'?'':' BROKEN')));
-  const wait=n=>page.waitForFunction(n=>document.querySelectorAll('#shelf img[data-cover]').length===n,n);
-  await shelf();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.deepEqual(tmdb,[],'nothing goes out while TMDB is off');
-  await enable(page);await go(page,'library');tmdb.length=0;const before=await stored(page);
-  await shelf();await wait(1);await page.waitForTimeout(800);
+  const images=page.locator('#film-list img[data-cover]'),far=page.locator('[data-film-id]').filter({hasText:'Voorbeeldfilm Bekend'});
+  const shown=()=>images.evaluateAll(xs=>xs.map(x=>globalThis.appContext.data.mediaTitles.find(t=>t.id===x.dataset.cover).title+(x.complete&&x.naturalWidth===342&&x.alt===''&&x.className==='cover'?'':' BROKEN')));
+  const wait=n=>page.waitForFunction(n=>document.querySelectorAll('#film-list img[data-cover]').length===n,n);
+  const library=async()=>{await go(page,'overview');await go(page,'library');await page.evaluate(()=>scrollTo(0,0));};
+  await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.deepEqual(tmdb,[],'nothing goes out while TMDB is off');
+  await enable(page);tmdb.length=0;const before=await stored(page);
+  await go(page,'library');await page.evaluate(()=>scrollTo(0,0));await wait(1);await page.waitForTimeout(800);
   assert.deepEqual(await shown(),[FILM],'remakes without a year, SVG, no poster and unknown titles keep the drawn cover');
   const asked=()=>tmdb.filter(r=>r.url.includes('/search/')).map(r=>new URL(r.url).searchParams.get('query'));
   assert.ok(!asked().includes('Voorbeeldfilm Bekend'),'only titles in view are looked up');
   assert.deepEqual(asked().sort(),names.filter(n=>n!=='Voorbeeldfilm Bekend').sort());
   for(const r of tmdb){assert.equal(r.referer,null);assert.equal(r.cookie,null);if(r.url.includes('image.tmdb.org'))assert.equal(r.authorization,null);}
-  assert.equal(await page.locator('#shelf .tmdb-credit [lang=en]').textContent(),TMDB_NOTICE);
+  assert.equal(await page.locator('#app-root > .tmdb-credit [lang=en]').textContent(),TMDB_NOTICE);
   // Scrolling brings the far one; drawing again does not ask again.
-  await page.locator('#shelf [data-far]').scrollIntoViewIfNeeded();await wait(2);
-  const sent=tmdb.length;await shelf();await wait(2);await page.waitForTimeout(300);assert.equal(tmdb.length,sent);
+  await far.scrollIntoViewIfNeeded();await wait(2);
+  const sent=tmdb.length;await library();await wait(2);await page.waitForTimeout(300);assert.equal(tmdb.length,sent);
   assert.equal(await stored(page),before,'nothing is kept on the device');
   // Another window: pictures away at once, back by themselves afterwards.
-  await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await wait(0);assert.equal(await page.locator('#shelf .tmdb-credit').count(),0);
-  assert.equal(await page.locator('#shelf svg[data-cover]').count(),names.length);
+  await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await wait(0);assert.equal(await page.locator('#app-root > .tmdb-credit').count(),0);
+  assert.equal(await page.locator('#film-list svg[data-cover]').count(),names.length);
   await page.bringToFront();await page.waitForFunction(()=>document.hasFocus());await wait(1);
   // Offline keeps the drawn cover; the connection back brings the picture.
   await context.setOffline(true);await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await page.bringToFront();await page.waitForTimeout(1200);await wait(0);
   await context.setOffline(false);await wait(1);
   // Switching off wipes, also the memory, and asks nothing any more.
   await openSettings(page);await settings(page).getByRole('button',{name:'Uitschakelen en token wissen'}).click();await settings(page).getByText(/Uitgeschakeld/).waitFor();
-  const last=tmdb.length;await go(page,'library');await shelf();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.equal(tmdb.length,last);
-  await enable(page);await go(page,'library');await shelf();await wait(1);await lock(page);assert.equal(await page.locator('img[data-cover]').count(),0);
+  const last=tmdb.length;await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.equal(tmdb.length,last);
+  await enable(page);await library();await wait(1);await lock(page);assert.equal(await page.locator('img[data-cover]').count(),0);
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
  async 'P11 upgrade vanaf 0.41.2: kluis en instellingen gelijk'(){

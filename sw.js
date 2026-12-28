@@ -31,6 +31,8 @@ const PRECACHE = [
   './js/domain/analytics.js',
   './js/screens/analysis.js',
   './js/screens/dashboard.js',
+  './js/screens/cover.js',
+  './js/screens/tiles.js',
   './js/domain/history-list.js',
   './js/screens/history.js',
   './js/provider/tmdb-normalization.js',
