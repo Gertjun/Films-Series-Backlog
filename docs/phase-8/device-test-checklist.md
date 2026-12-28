@@ -2,15 +2,17 @@
 
 28 december 2026 · concept · nog niets getest op echte apparaten
 
-Concept voor kandidaat 0.41.2. De lijst kan pas starten als er een testadres met https is. Deel 6 vraagt daarnaast een aparte, door jou goedgekeurde synchronisatieomgeving.
+Concept voor kandidaat 0.41.2. De testversies komen op https://gertjun.github.io/Films-Series-Backlog-Test/. De lijst kan starten zodra GitHub Pages daar aanstaat. Deel 6 vraagt daarnaast een aparte, door jou goedgekeurde synchronisatieomgeving.
 
 ## Voorbereiding
 
 > ⚠️ De app vult bij synchronisatie zelf Gertjun, SyncData en films-series-backlog/vault.json in. Dat is je echte datarepository. Pas eigenaar, repository en pad altijd eerst aan voordat je een token invult.
 
-- [ ] Testadres met https geregeld. De app staat nu nergens online. Neem bij voorkeur een eigen hostnaam, zodat de test geen opslag of passkeys deelt met je andere apps.
-- [ ] Tweede testadres geregeld voor deel 4, waarop eerst 0.40.0 of 0.41.1 staat en daarna 0.41.2.
-- [ ] Op elk apparaat staat rechtsboven of in het menu v0.41.2.
+- [ ] Het testadres opent. Gebruik de map kandidaat voor alle delen behalve deel 4.
+- [ ] Voor deel 4 de map update gebruikt. Die begint met 0.40.0 en wordt tijdens de test vervangen.
+- [ ] Eén map tegelijk gebruikt. Beide mappen delen hun opslag en passkeys. Wis de testkluis via Dit apparaat wissen voordat je wisselt. Wis nooit de websitegegevens van gertjun.github.io, want daar staan ook je andere apps.
+- [ ] Bij passkeys alleen "Films & Series Backlog – ontgrendelen" gekozen. De passkeys van je andere apps kunnen in dezelfde lijst staan.
+- [ ] In de map kandidaat toont de app v0.41.2.
 - [ ] Nieuw testwachtwoord van minimaal 12 tekens bedacht dat je nergens anders gebruikt.
 - [ ] Alleen verzonnen titels gebruikt: Testfilm Noord, Testfilm Zuid, Testserie Oost.
 
@@ -70,7 +72,7 @@ Lukt 3.3 niet omdat het apparaat geen geschikte passkey levert, noteer dan de me
 
 ## Deel 4. Updates en overzetten
 
-Gebruik hiervoor het tweede testadres. Stap 4.1 tot en met 4.5 beginnen met 0.40.0, die de kluis nog in de oude opslag bewaart. Stap 4.6 en 4.7 beginnen met 0.41.1 en een lege kluis.
+Gebruik hiervoor de map update, nadat je de testkluis uit de map kandidaat hebt gewist. Stap 4.1 tot en met 4.5 beginnen met 0.40.0, die de kluis nog in de oude opslag bewaart. Stap 4.6 en 4.7 beginnen met 0.41.1 en een lege kluis.
 
 | Nr | Handeling | Verwacht resultaat | iPhone | iPad | Windows |
 | --- | --- | --- | --- | --- | --- |
