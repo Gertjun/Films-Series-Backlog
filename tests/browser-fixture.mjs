@@ -55,10 +55,16 @@ export async function create(page){
  await f.locator('[type=submit]').click();await unlock(page);
 }
 export const go=(page,screen)=>page.locator('.app-nav-btn[data-screen='+screen+']').click();
+// The add and filter forms sit behind a button and stay open once opened. The
+// archived versions show them at once and have no such button.
+export async function openPanel(page,id){const button=page.locator('[data-toggle='+id+']');if(await button.count()&&!await page.locator('#'+id).isVisible())await button.click();}
+// On a narrow screen an open title takes the place of the list.
+export async function closeDetail(page){const back=page.getByRole('button',{name:'Detail sluiten',exact:true});if(await back.isVisible())await back.click();}
+export async function openTools(page){const tools=page.locator('#data-tools');if(await tools.count()&&!await tools.evaluate(e=>e.open))await tools.locator('> summary').click();}
 export async function lock(page){await page.locator('#btn-lock').click();await page.getByText('Kluis vergrendeld.',{exact:true}).waitFor();}
 export const status=page=>page.locator('[data-action=inspect]').first().click();
 export async function addFilm(page,title){
- await go(page,'library');await page.locator('#film-add [name=title]').fill(title);await page.locator('#film-add [type=submit]').click();
+ await go(page,'library');await closeDetail(page);await openPanel(page,'film-add-panel');await page.locator('#film-add [name=title]').fill(title);await page.locator('#film-add [type=submit]').click();
  await page.locator('#film-list .film-row').filter({hasText:title}).waitFor();
 }
 // Reading is refused while a write is being confirmed; wait for the result.

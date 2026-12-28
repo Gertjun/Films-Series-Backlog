@@ -74,6 +74,10 @@ jobs:
       - name: Toets import en ongeslagen invoer bij echt focusverlies
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/focus-browser.mjs
 
+      - name: Toets omslagen en de schermen Start, Films en Series
+        if: ${{ !cancelled() }}
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/screens-browser.mjs
+
       - name: Toets invoer bij een synchronisatie zonder nieuws, en wat wel moet verschijnen of verdwijnen
         if: ${{ !cancelled() }}
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/sync-order-browser.mjs

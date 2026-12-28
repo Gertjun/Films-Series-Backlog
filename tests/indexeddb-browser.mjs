@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
-import {fixture,byId,form,data,until,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
+import {fixture,byId,form,data,until,unlock,create,go,lock,status,addFilm,password,openTools} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_LOCALSTORAGE_ROOT;
 assert.ok(oldRoot,'Archive the exact last localStorage version (0.40.0).');
 assert.equal(APP.vaultStorageBackend,'indexedDB');
@@ -41,7 +41,7 @@ try{
   assert.deepEqual(outside,[]);
   console.log('PASS: nieuwe kluis in IndexedDB, offline wijzigen, vergrendelen en koud heropenen');
   // Personal JSON export and import in the app's own screen.
-  await go(page,'overview');const portable=page.locator('#portable-data');
+  await go(page,'overview');await openTools(page);const portable=page.locator('#portable-data');
   const [download]=await Promise.all([page.waitForEvent('download'),portable.getByRole('button',{name:'Persoonlijke JSON exporteren'}).click()]);
   const exported=await readFile(await download.path());assert.equal(JSON.parse(exported).payload.mediaTitles.length,2);
   const imported=await page.evaluate(async()=>{const {applyCommand}=await import('./js/domain/mutations.js'),{encodePortable}=await import('./js/data/portability.js');
