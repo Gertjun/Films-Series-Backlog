@@ -11,7 +11,7 @@ test('fictional preview has an explicit local transport, no live or storage capa
  assert.throws(()=>openMetadataPreview(),code('disabled'));
  await assert.rejects(previewTransport('https://example.invalid/3/movie/910001',{signal,method:'GET'}),code('invalid'));
  await assert.rejects(previewTransport('https://api.themoviedb.org/3/movie/910001',{signal,method:'GET',headers:{Authorization:'Bearer real.token'}}),code('invalid'));
- const sources=await Promise.all(['../js/screens/metadata-preview.js','../js/provider/metadata-preview-fixtures.js'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
+ const sources=await Promise.all(['../js/screens/tmdb-lookup.js','../js/screens/tmdb-settings.js','../js/provider/metadata-preview-fixtures.js'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
  for(const s of sources){
   assert.doesNotMatch(s,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|ctx\.update|getAppDeviceSettings|setDeviceSettings|createObjectURL|innerHTML/);
  }
@@ -27,7 +27,9 @@ test('fictional search distinguishes candidates and filters by year, never auto-
   assert.equal(matches.length,2);assert.equal(matches[0].reason,'titleAndYear');assert.equal(matches[1].yearConflict,true);assert.ok(matches.every(m=>m.requiresConfirmation));
   const filtered=await a.search('movie','Aurora',{year:2021});assert.equal(filtered.value.results.length,1);
   assert.equal((await a.search('movie','nothing')).value.results.length,0);
-  await assert.rejects(a.search('movie','storing'),code('network'));
+  await assert.rejects(a.search('movie','storing'),code('network'));await assert.rejects(a.search('movie','geweigerd'),code('auth'));
+  const before=Date.now();await assert.rejects(a.search('movie','limiet'),code('quota'));
+  const until=a.getStatus().quotaUntil;assert.ok(until>=before+30000&&until<=Date.now()+30000);
  }finally{a.close();}
 });
 test('fictional title, episode and poster contract, unknown duration remains unknown',async()=>{

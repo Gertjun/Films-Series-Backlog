@@ -117,87 +117,22 @@ try {
   assert.equal(await page.evaluate(async()=> (await (await import('./js/core/vault.js')).getDeviceSettings()).__pwaAppSettingsV1.tmdbSynthetic.token==='synthetic-film-browser'),true);
   console.log('Synthetische lege kluis offline unlock + render (ms):',Math.round(performance.now()-unlockStart));
   assert.equal(await page.locator('html').getAttribute('data-pwa-theme'),'black');
-  // Exercise the real read-only metadata preview offline, with a personal
-  // encrypted vault present. No provider data may reach storage or network.
   const snapshot=()=>page.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),vault:localStorage.getItem(v.KEYS.vault),device:localStorage.getItem(v.KEYS.device),revision:v.getRevision()};});
-  const previewBefore=await snapshot(),requestsBefore=providerRequests.length;
-  const preview=page.locator('#metadata-preview');
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('#preview-status')?.textContent!=='Voorbeeld laden…');
-  assert.equal(await preview.locator('#preview-status').textContent(),'Voorbeeld geladen.');
-  assert.equal(await preview.locator('#preview-results button').count(),2);
-  assert.doesNotMatch(await preview.locator('#preview-results').textContent(),/\[object HTML|\[object Object/);
-  await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldfilm Aurora (2021)',exact:true}).waitFor();
-  assert.match(await preview.locator('#preview-results').textContent(),/Titel en jaar komen overeen/);
-  assert.match(await preview.locator('#preview-results').textContent(),/Jaar wijkt af/);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
-  await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldfilm Aurora (2021)',exact:true}).click();
-  await preview.getByRole('heading',{name:'Voorbeelddetail: Voorbeeldfilm Aurora'}).waitFor();
-  assert.match(await preview.locator('#preview-detail').textContent(),/94 min/);
-  await preview.getByRole('button',{name:'Controleer voorbeeldposter'}).click();
-  await preview.getByText('Veilige voorbeeldposterreferentie (w342). Geen afbeelding opgehaald.',{exact:true}).waitFor();
-  assert.equal(await preview.locator('img,a').count(),0);
-  await preview.getByRole('button',{name:'Toon voorbeeldbeschikbaarheid'}).click();
-  await preview.getByText('Voorbeeldvermeldingen (geen echt aanbod).',{exact:true}).waitFor();
-  assert.equal(await preview.locator('#preview-availability li').count(),5);
-  await preview.locator('[name=previewRegion]').selectOption('BE');
-  assert.equal(await preview.locator('#preview-availability').textContent(),'');
-  await preview.getByRole('button',{name:'Toon voorbeeldbeschikbaarheid'}).click();
-  await preview.getByText('Geen vermeldingen in het voorbeeld; dit bewijst geen afwezigheid van aanbod.',{exact:true}).waitFor();
-  await preview.locator('[name=previewRegion]').selectOption('DE');
-  await preview.getByRole('button',{name:'Toon voorbeeldbeschikbaarheid'}).click();
-  await preview.getByText('Beschikbaarheid onbekend voor deze regio.',{exact:true}).waitFor();
-  await preview.locator('[name=previewType]').selectOption('series');
-  assert.equal(await preview.locator('#preview-detail').textContent(),'');
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldserie Atlas (2022)',exact:true}).click();
-  await preview.getByRole('button',{name:'Bekijk voorbeeldseizoen 1',exact:true}).click();
-  await preview.getByText('Catalogusvolledigheid niet vastgesteld.',{exact:true}).waitFor();
-  await preview.getByRole('button',{name:'Bekijk voorbeeldaflevering 2',exact:true}).click();
-  await preview.locator('#preview-episode').getByRole('heading',{name:'Aflevering 2 — Voorbeeldaflevering Twee'}).waitFor();
-  assert.match(await preview.locator('#preview-episode').textContent(),/Speelduur: Onbekend/);
-  await preview.locator('[name=previewQuery]').fill('geen-resultaat');
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByText('Geen voorbeeldresultaten.',{exact:true}).waitFor();
-  assert.equal(await preview.locator('#preview-detail').textContent(),'');
-  await preview.locator('[name=previewQuery]').fill('storing');
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByText('Gesimuleerde storing. Je eigen bibliotheek blijft beschikbaar.',{exact:true}).waitFor();
-  await preview.getByRole('button',{name:'Voorbeeld sluiten en wissen'}).click();
-  assert.equal(await preview.locator('#preview-results,#preview-detail,[name=previewQuery]').count(),0);
-  assert.deepEqual(await snapshot(),previewBefore);
-  assert.equal(providerRequests.length,requestsBefore);
-  // Close in the same event turn as an initiated request: no late result.
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
-  await preview.evaluate(el=>{el.querySelector('#preview-search').requestSubmit();[...el.querySelectorAll('button')].find(b=>b.textContent==='Voorbeeld sluiten en wissen').click();});
-  await page.waitForTimeout(100);
-  assert.equal(await preview.locator('#preview-results').count(),0);
-  // Navigation also disposes the preview. It must not re-open automatically.
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldfilm Aurora (2021)',exact:true}).waitFor();
-  await page.locator('.app-nav-btn[data-screen=library]').click();
+  // The fictional preview is gone; tmdb-browser.mjs covers its replacement.
   assert.equal(await page.locator('#metadata-preview').count(),0);
+  // P3 in the older localStorage shell; tmdb-browser.mjs covers the shipped one.
+  assert.deepEqual(await page.evaluate(async()=>{
+    const v=await import('./js/core/vault.js'),c=await import('./js/core/crypto.js');
+    const file=await v.createDeviceSettingsRecovery(await v.getDeviceSettings()),vault=await v.createRecoveryEnvelope(),has=x=>JSON.stringify(x).includes('synthetic-film-browser');
+    return {plain:has(file),decrypted:has(await c.decryptJSON(file,v.getDataKey())),vault:has(await c.decryptJSON(vault.payload,v.getDataKey()))};
+  }),{plain:false,decrypted:true,vault:false});
+  console.log('PASS: P3 (localStorage shell) settings recovery file holds the token encrypted only; vault recovery copy does not hold it');
+  // The app-owned settings page also works in the localStorage shell.
+  await page.locator('.app-nav-btn[data-screen=settings]').click();
+  await page.locator('#settings-menu [data-page=tmdb]').click();
+  await page.locator('#tmdb-settings').getByText('Aan op dit apparaat, met verzonnen gegevens').waitFor();
   await page.locator('.app-nav-btn[data-screen=overview]').click();
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).waitFor();
-  assert.equal(await preview.locator('#preview-results').count(),0);
-  // Real Core lock aborts the preview and removes all its DOM. Re-unlock
-  // starts with an unopened preview. Ciphertext and device settings intact.
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByRole('button',{name:'Bekijk voorbeeld Voorbeeldfilm Aurora (2021)',exact:true}).waitFor();
-  await page.locator('#btn-lock').click();await page.locator('#screen-lock').waitFor();
-  assert.equal(await page.locator('#metadata-preview').count(),0);
-  await page.waitForFunction(async()=>!(await import('./js/core/vault.js')).isUnlocked()&&!(await navigator.locks.query()).held.some(l=>l.name==='pwa-core:films-series-backlog:unlocked-session'));
-  await page.locator('#form-unlock [name=password]').fill(password);await page.locator('#form-unlock [type=submit]').click();
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).waitFor();
-  const afterPreviewLock=await snapshot();
-  assert.deepEqual(afterPreviewLock.data,previewBefore.data);
-  assert.equal(afterPreviewLock.vault,previewBefore.vault);assert.equal(afterPreviewLock.device,previewBefore.device);
-  assert.equal(providerRequests.length,requestsBefore);
-  assert.equal(await page.evaluate(async()=>{for(const k of await caches.keys())for(const req of await (await caches.open(k)).keys())if(new URL(req.url).origin!==location.origin)return false;return true;}),true);
-  console.log('PASS: offline fictional metadata UI, explicit comparison/detail/season/episode, three regional availability states, no outbound requests or vault/device writes, close/navigation/lock purge');
+  await page.locator('#dlg-settings').waitFor({state:'hidden'});
   await page.setViewportSize({width:1280,height:800});
   await page.locator('.app-nav-btn[data-screen=library]').click();
   await page.getByRole('heading',{name:'Bibliotheek',exact:true}).waitFor();
@@ -577,12 +512,8 @@ try {
   await csvHost.getByRole('button',{name:'Maak CSV-importvoorbeeld'}).click();
   assert.equal(await csvHost.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
   assert.equal(await portable.locator('.analysis-table-wrap').getAttribute('tabindex'),'0');
-  await preview.getByRole('button',{name:'Open metadata-voorbeeld'}).click();
-  await preview.getByRole('button',{name:'Zoek voorbeeld',exact:true}).click();
-  await preview.getByText('Voorbeeld geladen.',{exact:true}).waitFor();
   await page.locator('.app-nav-btn[data-screen=settings]').click();
   await page.locator('#dlg-settings').waitFor({state:'visible'});
-  assert.equal(await preview.locator('#preview-results').count(),0);
   assert.equal(await portable.locator('#portable-commit').count(),0);
   assert.equal(await csvHost.locator('#csv-commit').count(),0);
   await page.locator('#settings-menu [data-page=backup]').click();

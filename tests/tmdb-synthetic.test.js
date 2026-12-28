@@ -89,7 +89,8 @@ test('posters allow only configured trusted HTTPS base, raster path and bounded 
   for(const p of ['https://evil.invalid/x.jpg','//evil.invalid/x.jpg','/../x.jpg','/%2e%2e.jpg','/x.svg','/x.jpg?secret=1'])assert.equal(posterDescriptor(c,p),null);
   assert.equal(posterDescriptor(c,'/synthetic.jpg','original'),null);
   assert.throws(()=>normalizeConfiguration({images:{secure_base_url:'https://evil.invalid/',poster_sizes:['w342']}}),code('invalid'));
-  assert.match(TMDB_NOTICE,/not endorsed or certified/);assert.match(WATCH_ATTRIBUTION,/JustWatch/);
+  // Verbatim from section 3 of the TMDB API terms, read 28 December 2026.
+  assert.equal(TMDB_NOTICE,'This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.');assert.match(WATCH_ATTRIBUTION,/JustWatch/);
  }finally{x.adapter.close();}
 });
 test('streaming region cache is isolated, missing is unknown and empty listing is not a guarantee',async()=>{
@@ -211,4 +212,15 @@ test('malformed UTF-8 response fails closed and time reversal invalidates cache'
  try{await assert.rejects(x.adapter.details('movie',101),code('invalid'));}finally{x.adapter.close();}
  const y=fixture(async()=>json(movie));
  try{await y.adapter.details('movie',101);y.offline();y.tick(-1000);await assert.rejects(y.adapter.details('movie',101),code('network'));assert.equal(y.adapter.getStatus().cacheEntries,0);}finally{y.adapter.close();}
+});
+test('expired availability leaves memory by itself; details stay for their own period',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let time=Date.parse('2026-12-04T10:00:00Z');const start=time,controller=new AbortController();
+ const adapter=createSyntheticTmdbAdapter({signal:controller.signal,token:'synthetic-fixture-token',now:()=>time,transport:async url=>json(url.includes('watch')?providers:movie)});
+ try{
+  await adapter.details('movie',101);await adapter.availability('movie',101,'NL');assert.equal(adapter.getStatus().cacheEntries,2);
+  // Reading the status also cleans up, so turn the clock back before it.
+  time=start+5*60*1000;t.mock.timers.tick(5*60*1000);time=start;assert.equal(adapter.getStatus().cacheEntries,1);
+  time=start+15*60*1000;t.mock.timers.tick(15*60*1000);time=start;assert.equal(adapter.getStatus().cacheEntries,0);
+ }finally{adapter.close();}
 });
