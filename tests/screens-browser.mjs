@@ -1,0 +1,110 @@
+// The covers and the screens Start, Films and Series in the IndexedDB shell.
+import assert from 'node:assert/strict';
+import {fixture,create,go,lock,unlock,addFilm,closeDetail,openPanel} from './browser-fixture.mjs';
+const site=await fixture();let failed=0;
+const width=page=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+async function open(viewport={width:390,height:844}){
+ const context=await site.browser.newContext({viewport,timezoneId:'Europe/Amsterdam'}),outside=[],errors=[];
+ await context.route('**/*',r=>r.request().url().startsWith(site.origin)?r.continue():(outside.push(r.request().url()),r.abort()));
+ const page=await context.newPage();page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.goto(site.url);await create(page);
+ return {page,async close(){assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();}};
+}
+// Synthetic titles only, written through the domain actions of the app.
+const seed=page=>page.evaluate(async()=>{
+ const {applyFilmAction:F}=await import('./js/domain/films.js'),{applySeriesAction:S}=await import('./js/domain/series.js'),out={};
+ await globalThis.appContext.update(start=>{
+  let d=start;const run=(f,a)=>{const x=f(d,a);d=x.data;return x.entityId;};
+  const film=(title,status,score)=>{const titleId=run(F,{type:'addMovie',title});if(status)run(F,{type:'setMovieStatus',titleId,status});if(score!==undefined)run(F,{type:'setMovieRating',titleId,score});return titleId;};
+  film('Zoutgrens');film('Ruis','inProgress');film('Dubbelspel','watched',0);film('Het orkest','stopped');film('Zeven winters','paused');
+  const serie=(title,count)=>{const titleId=run(S,{type:'addSeries',title});if(!count)return titleId;
+   const seasonId=run(S,{type:'addSeriesSeason',titleId,number:1,special:false});
+   for(let number=1;number<=count;number++)run(S,{type:'addSeriesEpisode',titleId,seasonId,number,label:null,releaseDay:'2020-01-0'+number,runtimeMinutes:45});return titleId;};
+  out.series=serie('Havenstad Negen',3);serie('Moerasland');return d;
+ });
+ return out;
+});
+const names=page=>page.locator('.film-list .film-row strong').allTextContents();
+const watches=page=>page.evaluate(()=>globalThis.appContext.data.watchRecords.map(w=>[w.effectiveAt,w.datePrecision,w.durationMinutes,w.durationSource,w.voided]));
+const settled=(page,count,voided)=>page.waitForFunction(([count,voided])=>{try{const w=globalThis.appContext.data.watchRecords;return w.length===count&&w.filter(x=>x.voided).length===voided;}catch{return false;}},[count,voided]);
+const status=(page,id)=>page.evaluate(id=>globalThis.appContext.data.mediaTitles.find(t=>t.id===id).status,id);
+const probes={
+ async 'Films: lijst, bekeken, zoeken door alles en onbekende beoordeling'(){
+  const {page,close}=await open();await seed(page);await go(page,'library');
+  assert.deepEqual(await names(page),['Ruis','Zeven winters','Zoutgrens']);
+  await page.locator('[data-view=seen]').first().click();assert.deepEqual(await names(page),['Dubbelspel','Het orkest']);
+  // A rating of zero is shown; a missing rating is not shown as anything.
+  assert.equal(await page.getByRole('img',{name:'Beoordeling 0'}).count(),1);assert.equal(await page.getByRole('img',{name:/^Beoordeling/}).count(),1);
+  await openPanel(page,'film-filter-panel');await page.locator('#film-filters [name=query]').fill('z');
+  assert.deepEqual(await names(page),['Zeven winters','Zoutgrens']);assert.equal(await page.locator('.view-switch [aria-pressed=true]').count(),0);
+  await page.locator('#film-filters [name=query]').fill('dubbel');assert.deepEqual(await names(page),['Dubbelspel']);
+  await page.locator('[data-view=list]').first().click();assert.equal((await names(page)).length,3);
+  await close();
+ },
+ async 'Series: afvinken legt vandaag vast, ongedaan maken herstelt de status'(){
+  const {page,close}=await open();const {series}=await seed(page);await go(page,'series');
+  const tick=page.getByRole('button',{name:'S1 A1 van Havenstad Negen vandaag gezien'});
+  assert.ok(await tick.evaluate(e=>e.offsetWidth>=44&&e.offsetHeight>=44));assert.equal(await page.locator('.tick').count(),1);
+  assert.equal(await status(page,series),'backlog');
+  await tick.focus();await page.keyboard.press('Enter');await page.getByText('S1 A1 van Havenstad Negen staat op gezien.').waitFor();
+  const today=await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam'}).format(new Date()));
+  assert.deepEqual(await watches(page),[[today,'day',45,'estimate',false]]);assert.equal(await status(page,series),'inProgress');
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'S1 A2 van Havenstad Negen vandaag gezien');
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,1,1);
+  await page.waitForFunction(id=>{try{return globalThis.appContext.data.mediaTitles.find(t=>t.id===id).status==='backlog';}catch{return false;}},series);
+  await tick.waitFor();assert.equal(await page.locator('.undo-bar').count(),0);
+  // The last known episode leaves no button behind.
+  for(const n of [1,2,3]){await page.getByRole('button',{name:'S1 A'+n+' van Havenstad Negen vandaag gezien'}).click();await settled(page,n+1,1);}
+  await page.getByText('Geen volgende bekend').waitFor();assert.equal(await page.locator('.tick').count(),0);
+  await close();
+ },
+ async 'Start: verder kijken, zoeken en doorgaan naar de juiste lijst'(){
+  const {page,close}=await open();await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();await seed(page);
+  assert.deepEqual(await page.locator('.cover-strip strong').allTextContents(),['Ruis','Zeven winters']);
+  assert.match(await page.locator('[data-shelf=movie]').textContent(),/3 op de lijst1 bezig/);assert.match(await page.locator('[data-shelf=series]').textContent(),/2 op de lijst0 bezig/);
+  await page.getByRole('searchbox').fill('haven');await page.locator('[data-dashboard-title]:visible').click();
+  await page.locator('#film-detail h2').filter({hasText:'Havenstad Negen'}).waitFor();assert.equal(await page.locator('[data-library]').getAttribute('data-library'),'series');
+  assert.equal(await page.locator('.library-browse').isVisible(),false);await closeDetail(page);
+  assert.equal(await page.evaluate(()=>document.activeElement.querySelector('strong').textContent),'Havenstad Negen');
+  await go(page,'overview');await page.locator('[data-shelf=movie]').click();assert.equal((await names(page)).length,3);
+  await close();
+ },
+ async 'conflict: zichtbaar op Start en in de lijst, niet af te vinken'(){
+  const {page,close}=await open();await seed(page);
+  // Two devices set another status on their own; the merge keeps both as a conflict.
+  await page.evaluate(async()=>{
+   const {applySeriesAction:S}=await import('./js/domain/series.js'),{merge}=await import('./js/data/foundation.js');
+   await globalThis.appContext.update(d=>{delete d.__pwaSync;const titleId=d.mediaTitles.find(t=>t.title==='Havenstad Negen').id,a=S(d,{type:'setSeriesStatus',titleId,status:'paused'}).data,b=S(d,{type:'setSeriesStatus',titleId,status:'watched'}).data;return merge(a,b);});
+  });
+  await page.getByRole('alert').filter({hasText:'1 titel heeft een conflict in de geschiedenis'}).waitFor();
+  await page.getByRole('button',{name:'Series met een conflict bekijken'}).click();
+  assert.deepEqual(await names(page),['Havenstad Negen']);await page.locator('.tile-badge-alert').waitFor();assert.equal(await page.locator('.tick').count(),0);
+  await page.locator('[data-view=list]').first().click();assert.ok((await names(page)).includes('Havenstad Negen'));
+  await close();
+ },
+ async 'omslag gelijk na herstart, zes breedtes en alle thema’s'(){
+  const {page,close}=await open();await seed(page);await addFilm(page,'Een uitzonderlijk lange filmtitel met Hottentottententententoonstelling');
+  const drawing=()=>page.locator('.film-row').filter({hasText:'Zoutgrens'}).locator('.cover').innerHTML(),before=await drawing();
+  await lock(page);assert.equal(await page.locator('.cover').count(),0);await page.reload();await unlock(page);await go(page,'library');assert.equal(await drawing(),before);
+  for(const [w,h] of [[320,640],[390,844],[640,400],[768,1024],[1024,768],[1280,800]]){
+   await page.setViewportSize({width:w,height:h});
+   for(const screen of ['overview','library','series','history']){await go(page,screen);assert.equal(await width(page),0,screen+' '+w);}
+  }
+  // Wide screens keep the covers beside the open title.
+  await go(page,'library');await page.locator('.film-row').first().click();assert.ok(await page.locator('.library-browse').isVisible());assert.equal(await width(page),0);
+  const contrast=await page.evaluate(()=>{
+   const rgb=c=>c.match(/[\d.]+/g).map(Number),lum=c=>{const [r,g,b]=rgb(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+   const back=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor,p=rgb(c);if(p.length<4||p[3]===1)return c;}return 'rgb(255,255,255)';};
+   const probe=document.createElement('button');probe.className='btn btn-primary';probe.textContent='x';document.querySelector('.library').append(probe);
+   // The accent as text on the page background, as in the navigation.
+   const accent=document.createElement('a');accent.href='#';accent.textContent='x';document.body.append(accent);
+   const out=[];for(const theme of ['light','dark','black','navy','soft','contrast']){document.documentElement.dataset.pwaTheme=theme;
+    for(const e of [probe,accent,...document.querySelectorAll('.tile-text strong,.tile-sub,.view-switch button')]){const c=getComputedStyle(e);if(c.transitionDuration!=='0s')e.style.setProperty('transition','none');const a=lum(getComputedStyle(e).color),b=lum(back(e));out.push([theme,e.className||e.tagName,(Math.max(a,b)+.05)/(Math.min(a,b)+.05)]);}}
+   return out.filter(x=>x[2]<4.5);
+  });
+  assert.deepEqual(contrast,[]);await close();
+ }
+};
+// Each probe has its own browser context, so they can run side by side.
+await Promise.all(Object.entries(probes).map(async([name,probe])=>{try{await probe();console.log('PASS: '+name);}catch(e){failed++;console.log('FAIL: '+name+'\n'+e.stack);}}));
+await site.close();if(failed)process.exitCode=1;

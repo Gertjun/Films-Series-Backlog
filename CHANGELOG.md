@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.43.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Nieuw: Start, Films en Series tonen titels als omslagen in plaats van lange lijsten. De app tekent de omslag zelf uit het vaste nummer van de titel; er wordt niets opgehaald of bewaard. Dit is ook de vaste plek voor een latere echte afbeelding.
+- Films en Series zijn eigen schermen, met de tabbladen Op de lijst (bij Series: Kijklijst) en Bekeken. Gestopte titels staan bij Bekeken, met het label Gestopt. Toevoegen en zoeken met filters zitten achter een knop; een zoekopdracht of filter kijkt door alle titels.
+- Nieuw: de volgende aflevering is met één tik af te vinken. Dat legt vandaag als kijkdag vast, met de bekende speelduur als schatting. Ongedaan maken kan direct daarna; het kijkmoment blijft dan als ingetrokken in de geschiedenis staan.
+- Start toont Verder kijken, zoeken door films en series, de twee lijsten, zelf ingevoerde komende afleveringen en een melding bij een conflict in de geschiedenis.
+- Geschiedenis en Analyse staan samen onder Terugblik, als Geschiedenis en Cijfers. Import, export en thema staan ingeklapt onder aan Start.
+- Vervallen op Start: de lijsten Prioriteit in backlog en Recent toegevoegd (nu: sorteren bij Films en Series) en de kijktijd van dit jaar (nu: Terugblik, Cijfers).
+- Accentkleur amber in alle thema's behalve Hoog contrast.
+- Geen wijziging van datamodel, Core of verbindingsregels.
+
 ## 0.42.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Nieuw: Instellingen > Filmgegevens en bronnen, met uitleg over privacy, land voor streamingaanbod en de bronvermelding van TMDB en JustWatch.

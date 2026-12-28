@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
 import {TMDB_NOTICE} from '../js/provider/tmdb-normalization.js';
-import {fixture,form,data,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
+import {fixture,form,data,unlock,create,go,lock,status,addFilm,password,openPanel,openTools,closeDetail} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_0412_ROOT;assert.ok(oldRoot,'Archive version 0.41.2.');
 const shots=process.env.FILMS_SCREENSHOT_DIR,TOKEN='synthetic-metadata-preview',FILM='Voorbeeldfilm Aurora';
 const site=await fixture();
@@ -32,7 +32,9 @@ async function enable(page){
  await settings(page).getByText('Ingeschakeld met verzonnen gegevens.').waitFor();
 }
 async function openTitle(page,title=FILM,kind='film'){
- await go(page,'library');await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();
+ await go(page,kind==='series'?'series':'library');
+ await closeDetail(page);
+ await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();
  await block(page).locator('summary').first().click();
 }
 async function search(page,query,year=''){
@@ -99,7 +101,7 @@ const probes={
   assert.deepEqual(await own(),{other:'keep',second:'keep',tmdbSynthetic:{enabled:true,token:TOKEN,locale:'nl-NL',region:'DE'}});
   assert.ok(!(await stored(page)).includes(TOKEN));assert.ok(!JSON.stringify(await data(page)).includes(TOKEN));
   assert.ok(!page.url().includes(TOKEN));assert.ok(!(await page.content()).includes(TOKEN));
-  await go(page,'overview');
+  await go(page,'overview');await openTools(page);
   const [json]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Persoonlijke JSON exporteren'}).click()]);
   assert.ok(!(await readFile(await json.path(),'utf8')).includes(TOKEN));
   await go(page,'settings');await page.locator('[data-action=settings-page-backup]').click();
@@ -121,7 +123,7 @@ const probes={
    const db=r.result,tx=db.transaction(db.objectStoreNames[0],'readwrite'),cursor=tx.objectStore(db.objectStoreNames[0]).openCursor();
    cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;c.update({...c.value,revision:crypto.randomUUID()});c.continue();};
    tx.oncomplete=()=>{db.close();ok();};tx.onabort=no;};}),APP.storagePrefix);
-  await page.locator('#film-add [name=title]').fill('Conflict');await page.locator('#film-add [type=submit]').click();
+  await openPanel(page,'film-add-panel');await page.locator('#film-add [name=title]').fill('Conflict');await page.locator('#film-add [type=submit]').click();
   const save=async action=>{const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-action='+action+']').click()]);return [file.suggestedFilename(),await readFile(await file.path(),'utf8')];};
   const files=[await save('export-vault'),await save('export-device')];
   await page.locator('[data-action=prepare-conflict]').click();await page.locator('[data-action=save-conflict-0]').waitFor();
@@ -162,7 +164,9 @@ const probes={
   assert.equal(await block(page).getByText('Voorbeeldabonnement').count(),0);
   await page.evaluate(()=>globalThis.expireAll());await wiped();await gone(page);
   await block(page).getByRole('button',{name:'Opnieuw zoeken'}).click();await openDetail(page);
-  await block(page).getByRole('button',{name:'Sluiten en wissen'}).click();await gone(page);assert.equal(await block(page).evaluate(e=>e.open),false);
+  await block(page).getByRole('button',{name:'Sluiten en wissen'}).click();
+  // The toggle event of a details element follows the click a moment later.
+  await page.waitForFunction(()=>!document.querySelector('#tmdb-lookup > .stack').childElementCount,null,{timeout:1000});await gone(page);assert.equal(await block(page).evaluate(e=>e.open),false);
   for(const leave of [()=>go(page,'overview'),()=>go(page,'settings')]){await openTitle(page);await openDetail(page);await leave();await gone(page);}
   await openTitle(page);await openDetail(page);await lock(page);await gone(page);
   await status(page);await unlock(page);await gone(page);
@@ -187,7 +191,7 @@ const probes={
  async 'P8 bediening: 320 tot 1280 px, alle thema’s, toetsenbord, namen en focus; serie met seizoen'(){
   const {context,page,outside,errors}=await session({width:320});
   await page.goto(site.url);await create(page);await addFilm(page,FILM);
-  await page.locator('#series-add [name=title]').fill('Voorbeeldserie Atlas');await page.locator('#series-add [type=submit]').click();
+  await go(page,'series');await openPanel(page,'series-add-panel');await page.locator('#series-add [name=title]').fill('Voorbeeldserie Atlas');await page.locator('#series-add [type=submit]').click();
   await page.locator('[data-series-id]').filter({hasText:'Voorbeeldserie Atlas'}).waitFor();
   const fits=async what=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,what);
   const shot=async(name,part=settings)=>{if(!shots)return;const size=page.viewportSize();await page.setViewportSize({width:size.width,height:2600});await part(page).screenshot({path:shots+'/'+name+'.png'});await page.setViewportSize(size);};
