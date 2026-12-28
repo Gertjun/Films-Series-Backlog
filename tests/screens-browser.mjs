@@ -28,6 +28,7 @@ const names=page=>page.locator('.film-list .film-row strong').allTextContents();
 const watches=page=>page.evaluate(()=>globalThis.appContext.data.watchRecords.map(w=>[w.effectiveAt,w.datePrecision,w.durationMinutes,w.durationSource,w.voided]));
 const settled=(page,count,voided)=>page.waitForFunction(([count,voided])=>{try{const w=globalThis.appContext.data.watchRecords;return w.length===count&&w.filter(x=>x.voided).length===voided;}catch{return false;}},[count,voided]);
 const status=(page,id)=>page.evaluate(id=>globalThis.appContext.data.mediaTitles.find(t=>t.id===id).status,id);
+const rested=page=>page.waitForFunction(()=>!document.querySelector('[data-ticks-rest]'));
 const probes={
  async 'Films: lijst, bekeken, zoeken door alles en onbekende beoordeling'(){
   const {page,close}=await open();await seed(page);await go(page,'library');
@@ -39,6 +40,10 @@ const probes={
   assert.deepEqual(await names(page),['Zeven winters','Zoutgrens']);assert.equal(await page.locator('.view-switch [aria-pressed=true]').count(),0);
   await page.locator('#film-filters [name=query]').fill('dubbel');assert.deepEqual(await names(page),['Dubbelspel']);
   await page.locator('[data-view=list]').first().click();assert.equal((await names(page)).length,3);
+  // Another tab keeps the order that was chosen; clearing the filters resets it.
+  await page.locator('#film-filters [name=sort]').selectOption('newest');await page.locator('[data-view=seen]').first().click();
+  assert.equal(await page.locator('#film-filters [name=sort]').inputValue(),'newest');await page.getByRole('button',{name:'Filters wissen'}).click();
+  assert.equal(await page.locator('#film-filters [name=sort]').inputValue(),'title');
   await close();
  },
  async 'Series: afvinken legt vandaag vast, ongedaan maken herstelt de status'(){
@@ -46,6 +51,8 @@ const probes={
   const tick=page.getByRole('button',{name:'S1 A1 van Havenstad Negen vandaag gezien'});
   assert.ok(await tick.evaluate(e=>e.offsetWidth>=44&&e.offsetHeight>=44));assert.equal(await page.locator('.tick').count(),1);
   assert.equal(await status(page,series),'backlog');
+  // Not seen yet, so an empty ring.
+  assert.equal(await tick.locator('path').evaluate(e=>getComputedStyle(e).opacity),'0');
   await tick.focus();await page.keyboard.press('Enter');await page.getByText('S1 A1 van Havenstad Negen staat op gezien.').waitFor();
   const today=await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam'}).format(new Date()));
   assert.deepEqual(await watches(page),[[today,'day',45,'estimate',false]]);assert.equal(await status(page,series),'inProgress');
@@ -54,9 +61,24 @@ const probes={
   await page.waitForFunction(id=>{try{return globalThis.appContext.data.mediaTitles.find(t=>t.id===id).status==='backlog';}catch{return false;}},series);
   await tick.waitFor();assert.equal(await page.locator('.undo-bar').count(),0);
   // The last known episode leaves no button behind.
-  for(const n of [1,2,3]){await page.getByRole('button',{name:'S1 A'+n+' van Havenstad Negen vandaag gezien'}).click();await settled(page,n+1,1);}
+  for(const n of [1,2,3]){await rested(page);await page.getByRole('button',{name:'S1 A'+n+' van Havenstad Negen vandaag gezien'}).click();await settled(page,n+1,1);}
   await page.getByText('Geen volgende bekend').waitFor();assert.equal(await page.locator('.tick').count(),0);
   await close();
+ },
+ async 'Series: dubbel tikken en een vastgehouden toets tellen één keer'(){
+  const {page,close}=await open();await seed(page);await go(page,'series');
+  const box=await page.locator('.tick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;let count=0;
+  for(const gap of [40,150,400]){
+   await page.mouse.click(x,y);await page.waitForTimeout(gap);await page.mouse.click(x,y);await page.waitForTimeout(150);
+   count++;await rested(page);assert.equal((await watches(page)).length,count,gap+' ms');
+   if(count===2){await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,2,1);}
+   await rested(page);
+  }
+  // Undo what is left, then hold Enter as the keyboard repeats it.
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,3,2);await rested(page);
+  await page.locator('.tick').focus();
+  for(let i=0;i<30;i++){await page.keyboard.down('Enter');await page.waitForTimeout(i?30:500);}
+  await page.keyboard.up('Enter');await rested(page);assert.equal((await watches(page)).length,4);await close();
  },
  async 'Start: verder kijken, zoeken en doorgaan naar de juiste lijst'(){
   const {page,close}=await open();await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();await seed(page);

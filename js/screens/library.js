@@ -131,7 +131,7 @@ export function renderLibrary(root,ctx,type){
   if(duplicate&&!ctx.confirm('Een '+k.one+' met deze titel bestaat al, mogelijk bij Verwijderd. Toch toevoegen?'))return false;
   return k.add(ctx,v.title,duplicate);
  },ctx);
- const clear=()=>{for(const [name,value] of Object.entries(NO_FILTER))filters.elements[name].value=value;filters.elements.favorite.checked=filters.elements.removed.checked=false;page=0;renderRows();};
+ const clear=({keepSort=true}={})=>{for(const [name,value] of Object.entries(NO_FILTER))if(name!=='sort'||!keepSort)filters.elements[name].value=value;filters.elements.favorite.checked=filters.elements.removed.checked=false;page=0;renderRows();};
  const filters=h('form',{id:k.prefix+'-filters',class:'film-filters'},
   field(k.searchLabel,h('input',{name:'query',type:'search',value:initial.query,placeholder:'Zoek titel of alternatieve titel',autocomplete:'off'})),
   field('Status',select('status',[['view','Volgens tabblad'],['all','Alle statussen'],...options,['conflict','Conflict']],initial.status)),
@@ -144,7 +144,7 @@ export function renderLibrary(root,ctx,type){
   field('Geregistreerd via',select('service',serviceFilterOptions(data),initial.service)),
   h('label',{class:'check'},h('input',{type:'checkbox',name:'favorite',checked:!!initial.favorite}),k.favorite),
   h('label',{class:'check'},h('input',{type:'checkbox',name:'removed',checked:!!initial.removed}),k.removed),
-  button('Filters wissen',clear,'btn btn-ghost'));
+  button('Filters wissen',()=>clear({keepSort:false}),'btn btn-ghost'));
  const list=h('div',{id:k.prefix+'-list',class:'film-list cover-grid cover-grid-'+type,role:'region','aria-label':k.results,tabindex:'0'});
  const detail=h('div',{id:'film-detail'}),count=h('p',{class:'hint',role:'status'});
  const addPanel=h('div',{class:'library-add',id:k.prefix+'-add-panel',hidden:!old.addOpen},card(k.addTitle,add));

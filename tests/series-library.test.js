@@ -199,3 +199,20 @@ test('series metadata and collections use common causal title and membership con
  assert.ok(validateVaultPayload(b.data));assert.equal(b.data.mediaTitles[0].releaseYear,2020);assert.equal(b.data.collectionMembers[0].titleId,titleId);
  const c=act(b.data,{type:'removeSeriesFromCollection',titleId,collectionId});assert.equal(c.data.collectionMembers[0].active,false);assert.equal(c.data.watchRecords.length,1);
 });
+test('undoing a fresh viewing takes back the viewing and the status in one write, or neither',async()=>{
+ const {d,titleId,ids}=fixture(),log=act(d,{type:'logEpisodes',titleId,episodeIds:[ids[0]],day,useRuntime:true},10);
+ const status=x=>x.mediaTitles.find(t=>t.id===titleId).status,undo={type:'undoEpisodeWatch',recordId:log.watchIds[0],previousStatus:'backlog'};
+ assert.equal(status(log.data),'inProgress');
+ const back=act(log.data,undo,20);assert.ok(validateVaultPayload(back.data));
+ assert.equal(status(back.data),'backlog');assert.equal(back.data.watchRecords[0].voided,true);
+ // Nothing is erased: every earlier event stays, and so does the started round.
+ for(const e of log.data.events)assert.deepEqual(back.data.events.find(x=>x.id===e.id),e);
+ assert.equal(back.data.watchCycles.filter(c=>c.status==='active').length,1);
+ const again=act(back.data,{type:'logEpisodes',titleId,episodeIds:[ids[0]],day},30);assert.equal(again.data.watchCycles.length,1);
+ // A status that the user or another device changed in the meantime is kept.
+ const paused=act(log.data,{type:'setSeriesStatus',titleId,status:'paused'},20);assert.equal(status(act(paused.data,undo,30).data),'paused');
+ // An invalid second half refuses the whole action.
+ const before=structuredClone(log.data);assert.throws(()=>act(log.data,{...undo,previousStatus:'unknown'},20));assert.deepEqual(log.data,before);
+ let writes=0,stored=log.data;const ctx={getStorageStatus:()=>({}),update:async f=>{writes++;stored=await f(structuredClone(stored));}};
+ await executeSeriesAction(ctx,undo);assert.equal(writes,1);assert.equal(status(stored),'backlog');
+});
