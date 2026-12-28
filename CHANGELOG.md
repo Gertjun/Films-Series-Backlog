@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.2 – ontwikkelkandidaat (niet gepubliceerd)
+
+28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en na een bevestigde appinstelling, zolang automatische synchronisatie aan blijft en de bestemming gelijk is. Mislukt het opslaan van een appinstelling, dan vervalt de planning. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.
+
 ## 0.41.1 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Hersteld: een geopend JSON- of CSV-importvoorbeeld, met ingevulde kolommen, blijft staan bij een ander venster en bij een synchronisatie zonder nieuwe gegevens, en is daarna gewoon te importeren. Voorheen werd het gewist.

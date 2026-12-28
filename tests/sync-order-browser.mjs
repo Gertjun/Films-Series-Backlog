@@ -106,6 +106,26 @@ async function probe(name,run){
 }
 const titles=['Film een','Film twee','Film drie'],added=['Film vier','Film vijf'];
 try{
+ await probe('Core #96: geweigerde wijziging en appinstellingen behouden automatische upload',async keep=>{
+  const remote=github(),a=await keep(first(remote,titles)),{page}=a;
+  await page.evaluate(async()=>{
+   const ctx=globalThis.appContext;
+   await ctx.setDeviceSettings({...await ctx.getDeviceSettings(),autoSync:true});
+  });
+  const before=remote.puts;
+  await addFilm(page,'Automatisch opgeslagen');
+  await page.evaluate(async()=>{
+   const ctx=globalThis.appContext;
+   try{await ctx.update(()=>{throw Error('synthetic refusal');});throw Error('unexpected success');}
+   catch(e){if(e.message!=='synthetic refusal')throw e;}
+   await ctx.updateAppDeviceSettings(previous=>({...previous}));
+  });
+  await page.waitForTimeout(20000);
+  await wait(page,()=>remote.puts>before,'automatic upload');
+  await wait(page,()=>remote.content!==null,'remote content');
+  const b=await keep(second(remote));
+  await until(b.page,['Automatisch opgeslagen']);
+ });
  for(const [what,input] of Object.entries(inputs)){
   await probe('ander apparaat synchroniseert alleen: '+what+' blijft',async keep=>{
    const remote=github(),a=await keep(first(remote,titles)),b=await keep(second(remote));

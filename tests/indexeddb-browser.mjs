@@ -1,4 +1,4 @@
-// The shipped configuration: Core 1.12.1 with the vault in IndexedDB.
+// The shipped configuration: Core 1.12.2 with the vault in IndexedDB.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
