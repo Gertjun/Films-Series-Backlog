@@ -151,7 +151,7 @@ export function createSyntheticTmdbAdapter({transport,signal,token,locale='nl-NL
   },
   async configuration(){return request(endpoint('configuration',{}),normalizeConfiguration);},
   clearCache,close,
-  getStatus(){sweep();return {synthetic:true,closed,cacheEntries:cache.size,cacheBytes,active,queued:jobs.length,quotaBlocked:now()<blockedUntil};}
+  getStatus(){sweep();return {synthetic:true,closed,cacheEntries:cache.size,cacheBytes,active,queued:jobs.length,quotaBlocked:now()<blockedUntil,quotaUntil:blockedUntil};}
  });
  function regionalRequest(url,requestedRegion,type,id){
   // Use region in local key only; the request transport receives the exact URL.

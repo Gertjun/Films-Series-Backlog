@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Nieuw: Instellingen > Filmgegevens en bronnen, met uitleg over privacy, land voor streamingaanbod en de bronvermelding van TMDB en JustWatch.
+- Nieuw: Opzoeken bij TMDB in het detail van een film of serie, met zoekresultaten, details, seizoenen en streamingaanbod. Dit werkt alleen met verzonnen gegevens. De app maakt geen verbinding met TMDB en het tokenveld is uitgeschakeld.
+- Opgehaalde gegevens verdwijnen bij een ander venster, instellingen, navigatie, sluiten, vergrendelen en na 15 minuten; streamingaanbod na 5 minuten. Ze komen niet in de kluis.
+- Vervallen: het fictieve voorbeeld op Overzicht. De verzonnen antwoorden blijven als testdata.
+- Geen wijziging van datamodel, Core of verbindingsregels.
+
 ## 0.41.2 – ontwikkelkandidaat (niet gepubliceerd)
 
 28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en na een bevestigde appinstelling, zolang automatische synchronisatie aan blijft en de bestemming gelijk is. Mislukt het opslaan van een appinstelling, dan vervalt de planning. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.

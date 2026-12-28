@@ -67,3 +67,13 @@ CI #33 (47341743595) op 7317e0442904c1ab875b80ed8b7018f6eda3ccf1: 185/185 Node, 
 
 ## Ontwerp live schermen – 28 december 2026
 Het [ontwerp voor schermen, bronvermelding en proefplan](phase-5/tmdb-design.md) is goedgekeurd. Bouw en live activering vragen elk een afzonderlijk akkoord; de D17-poorten blijven gesloten.
+
+## 0.42.0 – TMDB-schermen met verzonnen gegevens (28 december 2026)
+Bouw van stap 2 uit het [ontwerp](phase-5/tmdb-design.md), na afzonderlijk akkoord. `LIVE_PROVIDER_ENABLED` blijft `false`, de CSP is gelijk en er is geen werkend tokenveld. [Schermbeeld](phase-5/tmdb-screens.png) uit de testbrowser met verzonnen gegevens, geen fysiek bewijs.
+
+- Bediening zonder live verbinding: "Uitproberen met verzonnen gegevens" bewaart een vast proeftoken onder `tmdbSynthetic` in de versleutelde apparaatinstellingen. Een echt token wordt geweigerd. Een latere live koppeling krijgt een eigen sleutel.
+- Afwijkingen van het ontwerp: geen knop "Opgehaalde gegevens wissen" (gegevens zijn al weg zodra de Bibliotheek dicht is), nog geen TMDB-logo en alleen NL, BE en DE als land, omdat de testdata niet meer landen kent.
+- P1, P2, P4, P5, P6, P8, P9 en P11: `tests/tmdb-browser.mjs`. P2 ook in `tests/indexeddb-browser.mjs` (niet mee met synchronisatie) en, voor de koppelcode, als broncontrole van de gepinde Core. P6 bootst offline na als netwerkfout.
+- P3: het versleutelde bestand "apparaatinstellingen-herstel.json", dat Core alleen aanbiedt bij een opslagprobleem, bevat na ontsleutelen het token. De kluisherstelkopie en de gewone back-up niet. Voor live gebruik is hierover een besluit van de opdrachtgever nodig.
+- P7: tekst en JustWatch-vermelding getoetst; het logo is NOT RUN omdat het bestand ontbreekt.
+- P8 toetst namen, focus, contrast en toetsenbord in Chromium. Een echte schermlezer, Safari, iPhone, iPad en Windows zijn NOT RUN. P10 hoort bij stap 2 (posters).

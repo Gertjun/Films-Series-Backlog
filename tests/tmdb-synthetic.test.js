@@ -89,7 +89,8 @@ test('posters allow only configured trusted HTTPS base, raster path and bounded 
   for(const p of ['https://evil.invalid/x.jpg','//evil.invalid/x.jpg','/../x.jpg','/%2e%2e.jpg','/x.svg','/x.jpg?secret=1'])assert.equal(posterDescriptor(c,p),null);
   assert.equal(posterDescriptor(c,'/synthetic.jpg','original'),null);
   assert.throws(()=>normalizeConfiguration({images:{secure_base_url:'https://evil.invalid/',poster_sizes:['w342']}}),code('invalid'));
-  assert.match(TMDB_NOTICE,/not endorsed or certified/);assert.match(WATCH_ATTRIBUTION,/JustWatch/);
+  // Verbatim from section 3 of the TMDB API terms, read 28 December 2026.
+  assert.equal(TMDB_NOTICE,'This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.');assert.match(WATCH_ATTRIBUTION,/JustWatch/);
  }finally{x.adapter.close();}
 });
 test('streaming region cache is isolated, missing is unknown and empty listing is not a guarantee',async()=>{

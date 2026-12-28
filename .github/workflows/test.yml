@@ -78,6 +78,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/sync-order-browser.mjs
 
+      - name: Toets TMDB-schermen met verzonnen gegevens en de update vanaf 0.41.2
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/films-0412"
+          git archive e2297c183cac9fea2de124d2e3dd39760738a8d1 | tar -x -C "$RUNNER_TEMP/films-0412"
+          FILMS_0412_ROOT="$RUNNER_TEMP/films-0412" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pwa-browser/node_modules/playwright-core/index.mjs" node tests/tmdb-browser.mjs
+
   performance:
     runs-on: ubuntu-latest
     timeout-minutes: 60

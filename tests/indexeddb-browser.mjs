@@ -65,6 +65,9 @@ try{
   const all=['CSV film','JSON film','Na back-up','Offline film','Synthetische film'];await until(page,all);
   assert.deepEqual(await titles(page),all);
   console.log('PASS: versleutelde back-up bewaren en samenvoegen');
+  // Device settings of the app stay here: not synced, not restored elsewhere (P2).
+  const appSettings=p=>p.evaluate(()=>globalThis.appContext.getAppDeviceSettings());
+  await page.evaluate(()=>globalThis.appContext.updateAppDeviceSettings(s=>({...s,tmdbSynthetic:{enabled:true,token:'synthetic-not-synced',locale:'nl-NL',region:'NL'}})));
   // Sync through the shell, then a second, empty device from GitHub.
   await settings('sync');await page.locator('[data-action=settings-sync-connection]').click();const link=form(page,'connection-settings');
   assert.equal(await link.locator('[name=path]').inputValue(),APP.defaultDataPath);
@@ -76,7 +79,9 @@ try{
   await other.page.locator('details[data-fold=restoreRemote] summary').click();const get=form(other.page,'restoreRemote');
   for(const [k,v] of Object.entries({owner:'fixture',repo:'data',token:'synthetic-token-only',password}))await get.locator('[name='+k+']').fill(v);
   await get.locator('[type=submit]').click();await other.page.getByText(/Je kluis is teruggezet/).waitFor();await unlock(other.page);
-  await until(other.page,all);assert.deepEqual(await titles(other.page),all);assert.deepEqual(other.errors,[]);await other.context.close();
+  await until(other.page,all);assert.deepEqual(await titles(other.page),all);
+  assert.equal((await appSettings(page)).tmdbSynthetic.token,'synthetic-not-synced');assert.equal((await appSettings(other.page))?.tmdbSynthetic,undefined);
+  assert.deepEqual(other.errors,[]);await other.context.close();
   assert.ok(outside.every(u=>u.startsWith('https://api.github.com/repos/fixture/data')));assert.deepEqual(errors,[]);
   console.log('PASS: synchroniseren en terughalen op een tweede apparaat (nagebootst GitHub)');
   await context.close();
