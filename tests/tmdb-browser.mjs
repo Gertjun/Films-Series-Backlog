@@ -5,31 +5,34 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
 import {TMDB_NOTICE} from '../js/provider/tmdb-normalization.js';
+import {TOKEN,REFUSED,answer} from './tmdb-fixtures.mjs';
 import {fixture,form,data,unlock,create,go,lock,status,addFilm,password,openPanel,openTools,closeDetail} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_0412_ROOT;assert.ok(oldRoot,'Archive version 0.41.2.');
-const shots=process.env.FILMS_SCREENSHOT_DIR,TOKEN='synthetic-metadata-preview',FILM='Voorbeeldfilm Aurora';
+const shots=process.env.FILMS_SCREENSHOT_DIR,FILM='Voorbeeldfilm Aurora';
 const site=await fixture();
+// Only made-up answers: TMDB is intercepted at the browser boundary, and every
+// other outside request is refused and fails the probe.
 async function session({width=390,serviceWorkers='allow',csp=null}={}){
- const context=await site.browser.newContext({viewport:{width,height:800},serviceWorkers,deviceScaleFactor:shots?2:1}),outside=[],errors=[];
- await context.route(url=>!url.href.startsWith(site.origin+'/'),route=>{outside.push(route.request().method()+' '+route.request().url());return csp?route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:'{}'}):route.abort();});
- if(csp)await context.route(site.url,async route=>{const r=await route.fetch(),body=(await r.text()).replace("connect-src 'self' https://api.github.com",csp);assert.ok(body.includes(csp));return route.fulfill({response:r,body});});
+ const context=await site.browser.newContext({viewport:{width,height:800},serviceWorkers,deviceScaleFactor:shots?2:1}),outside=[],errors=[],tmdb=[];
+ await context.route(url=>!url.href.startsWith(site.origin+'/'),async route=>{
+  const request=route.request(),url=request.url(),headers=request.headers();
+  if(!/^https:\/\/(api\.themoviedb|image\.tmdb)\.org\//.test(url)){outside.push(request.method()+' '+url);return route.abort();}
+  tmdb.push({method:request.method(),url,authorization:headers.authorization??null,cookie:headers.cookie??null,referer:headers.referer??null});
+  const reply=answer(url,headers.authorization);
+  if(reply)await route.fulfill({...reply,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization',...reply.headers}}).catch(()=>{});
+ });
+ if(csp)await context.route(site.url,async route=>{const r=await route.fetch(),body=(await r.text()).replace(/connect-src [^;]+/,csp);assert.ok(body.includes(csp));return route.fulfill({response:r,body});});
  const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- return {context,page,outside,errors};
-}
-// Extra failures and a request log, only in the served copy of the fixture.
-function failures(path,body){
- if(path!=='js/provider/metadata-preview-fixtures.js')return null;
- const source=body.toString(),mark="  if(query==='storing')",entry='export async function previewTransport(url,init){';
- assert.equal(source.split(mark).length,2);assert.equal(source.split(entry).length,2);
- return source.replace(entry,()=>entry+"\n (globalThis.tmdbRequests??=[]).push({url,method:init.method,headers:init.headers});")
-  .replace(mark,()=>"  if(/^http\\d+$/.test(query))return json({secret:'RAW-BODY'},Number(query.slice(4)));\n  if(query==='kapot')return new Response('{RAW-BODY',{headers:{'Content-Type':'application/json'}});\n  if(query==='traag')return new Promise(()=>{});\n"+mark);
+ return {context,page,outside,errors,tmdb};
 }
 const block=page=>page.locator('#tmdb-lookup');
 const settings=page=>page.locator('#tmdb-settings');
 async function openSettings(page){await go(page,'settings');await page.locator('[data-action=settings-page-tmdb]').click();await settings(page).locator('button').first().waitFor();}
+const save=page=>settings(page).getByRole('button',{name:'Opslaan en inschakelen'});
+async function fillToken(page,token){await settings(page).locator('[name=tmdbToken]').fill(token);await settings(page).locator('[name=tmdbTerms]').check();}
 async function enable(page){
- await openSettings(page);await settings(page).getByRole('button',{name:'Uitproberen met verzonnen gegevens'}).click();
- await settings(page).getByText('Ingeschakeld met verzonnen gegevens.').waitFor();
+ await openSettings(page);await fillToken(page,TOKEN);await save(page).click();
+ await settings(page).getByText('Ingeschakeld. TMDB accepteert het token.').waitFor();
 }
 async function openTitle(page,title=FILM,kind='film'){
  await go(page,kind==='series'?'series':'library');
@@ -61,28 +64,30 @@ const stored=page=>page.evaluate(async()=>{
 });
 const probes={
  async 'P1, P5, P7 zoeken en bekijken: vaste verzoeken, kluis byte-identiek, bronvermelding'(){
-  const {context,page,outside,errors}=await session();site.transform=failures;
+  const {context,page,outside,errors,tmdb}=await session();
   await page.goto(site.url);await create(page);await addFilm(page,FILM);
   await openTitle(page);await block(page).getByText('Filmgegevens van TMDB staan uit op dit apparaat.').waitFor();
   await block(page).getByRole('button',{name:'Naar instellingen'}).click();await settings(page).waitFor();
   assert.equal(await page.locator('#tmdb-notice').textContent(),TMDB_NOTICE);
-  assert.equal(await settings(page).locator('[name=tmdbToken]').isDisabled(),true);
+  assert.deepEqual(tmdb,[],'nothing goes out before the user switches it on');
   await enable(page);
-  const before=await stored(page),payload=JSON.stringify(await data(page));
+  // The covers in the list ask first; opening a title then uses those pictures.
+  await go(page,'library');await page.locator('#film-list img[data-cover]').waitFor();
+  tmdb.length=0;const before=await stored(page),payload=JSON.stringify(await data(page));
   await openTitle(page);assert.equal(await block(page).locator('[name=tmdbQuery]').inputValue(),FILM);
-  assert.equal(await page.evaluate(()=>globalThis.tmdbRequests?.length??0),0,'opening sends nothing');
+  assert.equal(tmdb.length,0,'opening sends nothing');
   await openDetail(page);
   await block(page).getByRole('button',{name:'Aanbod bekijken'}).click();await block(page).getByText('Abonnement: Voorbeeldabonnement').waitFor();
   assert.match(await block(page).locator('#tmdb-offers').textContent(),/Bron: JustWatch, via TMDB .*Geen garantie/);
-  assert.equal(await block(page).locator('#tmdb-results > [lang=en]').textContent(),TMDB_NOTICE);
-  assert.equal(await block(page).locator('#tmdb-detail > [lang=en]').textContent(),TMDB_NOTICE);
+  assert.equal(await block(page).locator('#tmdb-results > .tmdb-credit [lang=en]').textContent(),TMDB_NOTICE);
+  assert.equal(await block(page).locator('#tmdb-detail > .tmdb-credit [lang=en]').textContent(),TMDB_NOTICE);
   assert.equal(await block(page).getByRole('button',{name:/overnemen/i}).count(),0);
-  const requests=await page.evaluate(()=>globalThis.tmdbRequests);
-  assert.deepEqual(requests.map(r=>new URL(r.url).pathname),['/3/search/movie','/3/movie/910001','/3/movie/910001/watch/providers']);
+  assert.deepEqual(await block(page).locator('.tmdb-logo').evaluateAll(xs=>xs.map(x=>x.complete&&x.naturalWidth>0&&x.alt)),['TMDB','TMDB']);
+  assert.deepEqual(tmdb.map(r=>new URL(r.url).pathname),['/3/search/movie','/3/movie/910001','/3/movie/910001/watch/providers']);
   const allowed=new Set(['query','language','include_adult','page','region','primary_release_year','append_to_response']);
-  for(const r of requests){
-   assert.equal(r.method,'GET');assert.equal(new URL(r.url).origin,'https://api.themoviedb.org');assert.ok(!r.url.includes(TOKEN));
-   assert.deepEqual(Object.keys(r.headers).sort(),['Accept','Authorization']);assert.equal(r.headers.Authorization,'Bearer '+TOKEN);
+  for(const r of tmdb){
+   assert.equal(r.method,'GET');assert.equal(new URL(r.url).origin,'https://api.themoviedb.org');assert.ok(!r.url.includes('synthetic'));
+   assert.equal(r.authorization,'Bearer '+TOKEN);assert.equal(r.cookie,null);assert.equal(r.referer,null);
    for(const k of new URL(r.url).searchParams.keys())assert.ok(allowed.has(k),k);
   }
   assert.equal(await stored(page),before);assert.equal(JSON.stringify(await data(page)),payload);
@@ -93,12 +98,18 @@ const probes={
   await page.goto(site.url);await create(page);await addFilm(page,FILM);
   await page.evaluate(()=>globalThis.appContext.updateAppDeviceSettings(s=>({...s,other:'keep'})));
   await openSettings(page);
-  await Promise.all([settings(page).getByRole('button',{name:'Uitproberen met verzonnen gegevens'}).click(),page.evaluate(()=>globalThis.appContext.updateAppDeviceSettings(s=>({...s,second:'keep'})))]);
-  await settings(page).getByText('Ingeschakeld met verzonnen gegevens.').waitFor();
-  await settings(page).getByRole('button',{name:'Verbinding testen'}).click();await settings(page).getByText(/De proef met verzonnen gegevens werkt/).waitFor();
-  await settings(page).locator('[name=tmdbRegion]').selectOption('DE');await settings(page).getByText('Land opgeslagen.').waitFor();
+  // Wrong codes are explained and never stored.
   const own=()=>page.evaluate(()=>globalThis.appContext.getAppDeviceSettings());
-  assert.deepEqual(await own(),{other:'keep',second:'keep',tmdbSynthetic:{enabled:true,token:TOKEN,locale:'nl-NL',region:'DE'}});
+  for(const [wrong,text] of [['0123456789abcdef0123456789abcdef',/Dit is de korte API-sleutel/],['onzin',/geen geldig API-leestoken/],[REFUSED,/TMDB accepteert het token niet/]]){
+   await fillToken(page,wrong);await save(page).click();await settings(page).getByText(text).waitFor();assert.deepEqual(await own(),{other:'keep'});
+  }
+  assert.equal(await settings(page).locator('[name=tmdbToken]').inputValue(),REFUSED,'a refused code can be corrected');
+  await fillToken(page,'Bearer '+TOKEN+'  ');
+  await Promise.all([save(page).click(),page.evaluate(()=>globalThis.appContext.updateAppDeviceSettings(s=>({...s,second:'keep'})))]);
+  await settings(page).getByText('Ingeschakeld. TMDB accepteert het token.').waitFor();
+  await settings(page).getByRole('button',{name:'Verbinding testen'}).click();await settings(page).getByText('De verbinding met TMDB werkt.').waitFor();
+  await settings(page).locator('[name=tmdbRegion]').selectOption('DE');await settings(page).getByText('Land opgeslagen.').waitFor();
+  assert.deepEqual(await own(),{other:'keep',second:'keep',tmdb:{enabled:true,token:TOKEN,region:'DE'}});
   assert.ok(!(await stored(page)).includes(TOKEN));assert.ok(!JSON.stringify(await data(page)).includes(TOKEN));
   assert.ok(!page.url().includes(TOKEN));assert.ok(!(await page.content()).includes(TOKEN));
   await go(page,'overview');await openTools(page);
@@ -173,18 +184,18 @@ const probes={
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
  async 'P6 fouten: veilige meldingen, de bibliotheek blijft werken'(){
-  const {context,page,outside,errors}=await session();site.transform=failures;
+  const {context,page,outside,errors,tmdb}=await session();
   await page.goto(site.url);await create(page);await addFilm(page,FILM);await enable(page);await openTitle(page);
   const message=block(page).locator('#tmdb-status');
-  for(const [query,text] of [['storing','Geen verbinding met TMDB.'],['http500','Geen verbinding met TMDB.'],['geweigerd','TMDB accepteert het token niet.'],['http403','TMDB accepteert het token niet.'],['http404','TMDB kent deze titel niet meer.'],['kapot','TMDB gaf een antwoord dat de app niet vertrouwt.'],['traag','TMDB reageert te traag.'],['limiet','TMDB vraagt om te wachten.']]){
+  for(const [query,text] of [['http500','Geen verbinding met TMDB.'],['http401','TMDB accepteert het token niet.'],['http403','TMDB accepteert het token niet.'],['http404','TMDB kent deze titel niet meer.'],['kapot','TMDB gaf een antwoord dat de app niet vertrouwt.'],['traag','TMDB reageert te traag.'],['limiet','TMDB vraagt om te wachten.']]){
    await search(page,query);await message.filter({hasText:text}).waitFor({timeout:15000});
-   assert.doesNotMatch(await page.evaluate(()=>document.body.textContent),/RAW-BODY|synthetic-metadata/);
+   assert.doesNotMatch(await page.evaluate(()=>document.body.textContent),/RAW-BODY|synthetic/);
   }
-  const sent=await page.evaluate(()=>globalThis.tmdbRequests.length);
+  const sent=tmdb.length;
   // The wait also holds in a new session of the block.
   await block(page).locator('summary').first().click();await block(page).locator('summary').first().click();
   await search(page,'Aurora');await message.filter({hasText:'TMDB vraagt om te wachten.'}).waitFor();
-  assert.equal(await page.evaluate(()=>globalThis.tmdbRequests.length),sent);
+  assert.equal(tmdb.length,sent);
   await context.setOffline(true);await addFilm(page,'Tijdens een storing');await context.setOffline(false);
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
@@ -199,8 +210,8 @@ const probes={
   // Keyboard focus stays in the panel while it is rebuilt.
   const active=()=>page.evaluate(()=>document.activeElement.name||document.activeElement.textContent);
   const press=async(name,done)=>{await settings(page).getByRole('button',{name}).focus();await page.keyboard.press('Enter');await settings(page).getByText(done).waitFor();};
-  await press('Uitproberen met verzonnen gegevens','Ingeschakeld met verzonnen gegevens.');assert.equal(await active(),'Aan op dit apparaat, met verzonnen gegevens');
-  await press('Verbinding testen',/De proef met verzonnen gegevens werkt/);assert.equal(await active(),'Verbinding testen');
+  await fillToken(page,TOKEN);await press('Opslaan en inschakelen','Ingeschakeld. TMDB accepteert het token.');assert.equal(await active(),'Aan op dit apparaat');
+  await press('Verbinding testen','De verbinding met TMDB werkt.');assert.equal(await active(),'Verbinding testen');
   await settings(page).locator('[name=tmdbRegion]').focus();await settings(page).locator('[name=tmdbRegion]').selectOption('BE');await settings(page).getByText('Land opgeslagen.').waitFor();assert.equal(await active(),'tmdbRegion');
   await press('Uitschakelen en token wissen',/Uitgeschakeld/);assert.equal(await active(),'Uit op dit apparaat');
   await enable(page);await shot('instellingen-aan');
@@ -234,13 +245,88 @@ const probes={
   await block(page).getByText('Aflevering 2: Voorbeeldaflevering Twee').click();await fits('series');await shot('serie',block);
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
- async 'P9 CSP: het huidige beleid blokkeert TMDB; het kandidaatbeleid laat alleen dat adres erbij'(){
-  const urls=['https://api.themoviedb.org/3/configuration','https://image.tmdb.org/t/p/w342/x.png','https://www.themoviedb.org/','https://example.com/'];
-  const attempt=page=>page.evaluate(urls=>Promise.all(urls.map(u=>fetch(u).then(()=>true,()=>false))),urls);
-  const now=await session({serviceWorkers:'block'});await now.page.goto(site.url);
-  assert.deepEqual(await attempt(now.page),[false,false,false,false]);assert.deepEqual(now.outside,[]);await now.context.close();
-  const next=await session({serviceWorkers:'block',csp:"connect-src 'self' https://api.github.com https://api.themoviedb.org"});await next.page.goto(site.url);
-  assert.deepEqual(await attempt(next.page),[true,false,false,false]);assert.deepEqual(next.outside,['GET '+urls[0]]);await next.context.close();
+ async 'P9 CSP: alleen de twee vaste TMDB-adressen zijn open, en geen afbeelding rechtstreeks van buiten'(){
+  const {context,page,outside,tmdb}=await session({serviceWorkers:'block'});await page.goto(site.url);
+  const urls=['https://api.themoviedb.org/3/configuration','https://image.tmdb.org/t/p/w342/fictional-aurora.png','https://www.themoviedb.org/','https://example.com/','http://api.themoviedb.org/3/configuration'];
+  assert.deepEqual(await page.evaluate(urls=>Promise.all(urls.map(u=>fetch(u).then(()=>true,()=>false))),urls),[true,true,false,false,false]);
+  assert.equal(await page.evaluate(u=>new Promise(r=>{const i=new Image();i.onload=()=>r('load');i.onerror=()=>r('error');i.src=u;}),urls[1]),'error');
+  assert.deepEqual(outside,[]);assert.equal(tmdb.length,2);await context.close();
+ },
+ async 'P10 posters: juiste titel, bron erbij, niets bewaard, weg bij ander venster, vergrendelen en uitschakelen'(){
+  const {context,page,outside,errors,tmdb}=await session();
+  const other=await context.newPage();await other.goto(site.origin+'/blank/');
+  await (await context.newCDPSession(page)).send('Emulation.setFocusEmulationEnabled',{enabled:false});await page.bringToFront();
+  await page.goto(site.url);await create(page);
+  const names=[FILM,'Voorbeeldfilm Dubbel','Voorbeeldfilm Bekend','Voorbeeldfilm Kapot','Voorbeeldfilm Kaal','Bestaat niet bij TMDB'];
+  for(const name of names)await addFilm(page,name);
+  await page.setViewportSize({width:390,height:1800});
+  // One film far below the others, so that it starts out of view.
+  await page.evaluate(()=>{
+   const far=globalThis.appContext.data.mediaTitles.find(t=>t.title==='Voorbeeldfilm Bekend'),sheet=new CSSStyleSheet();
+   sheet.replaceSync('#film-list :has(> [data-film-id="'+far.id+'"]){order:99;margin-top:3000px}');document.adoptedStyleSheets=[sheet];
+  });
+  const images=page.locator('#film-list img[data-cover]'),far=page.locator('[data-film-id]').filter({hasText:'Voorbeeldfilm Bekend'});
+  const shown=()=>images.evaluateAll(xs=>xs.map(x=>globalThis.appContext.data.mediaTitles.find(t=>t.id===x.dataset.cover).title+(x.complete&&x.naturalWidth===342&&x.alt===''&&x.className==='cover'?'':' BROKEN')));
+  const wait=n=>page.waitForFunction(n=>document.querySelectorAll('#film-list img[data-cover]').length===n,n);
+  // How many fit on the screen afterwards depends on scrolling; this one always does.
+  const back=()=>page.waitForFunction(title=>[...document.querySelectorAll('#film-list img[data-cover]')].some(x=>globalThis.appContext.data.mediaTitles.find(t=>t.id===x.dataset.cover).title===title),FILM);
+  const library=async()=>{await go(page,'overview');await go(page,'library');await page.evaluate(()=>scrollTo(0,0));};
+  await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.deepEqual(tmdb,[],'nothing goes out while TMDB is off');
+  await enable(page);tmdb.length=0;const before=await stored(page);
+  await go(page,'library');await page.evaluate(()=>scrollTo(0,0));await wait(1);await page.waitForTimeout(800);
+  assert.deepEqual(await shown(),[FILM],'remakes without a year, SVG, no poster and unknown titles keep the drawn cover');
+  const asked=()=>tmdb.filter(r=>r.url.includes('/search/')).map(r=>new URL(r.url).searchParams.get('query'));
+  assert.ok(!asked().includes('Voorbeeldfilm Bekend'),'only titles in view are looked up');
+  assert.deepEqual(asked().sort(),names.filter(n=>n!=='Voorbeeldfilm Bekend').sort());
+  for(const r of tmdb){assert.equal(r.referer,null);assert.equal(r.cookie,null);if(r.url.includes('image.tmdb.org'))assert.equal(r.authorization,null);}
+  assert.equal(await page.locator('#app-root > .tmdb-credit [lang=en]').textContent(),TMDB_NOTICE);
+  // Scrolling brings the far one; drawing again does not ask again.
+  await far.scrollIntoViewIfNeeded();await wait(2);
+  const sent=tmdb.length;await library();await wait(2);await page.waitForTimeout(300);assert.equal(tmdb.length,sent);
+  assert.equal(await stored(page),before,'nothing is kept on the device');
+  // Another window: pictures away at once, back by themselves afterwards.
+  await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await wait(0);assert.equal(await page.locator('#app-root > .tmdb-credit').count(),0);
+  assert.equal(await page.locator('#film-list svg[data-cover]').count(),names.length);
+  await page.bringToFront();await page.waitForFunction(()=>document.hasFocus());await back();
+  // Offline keeps the drawn cover; the connection back brings the picture.
+  await context.setOffline(true);await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await page.bringToFront();await page.waitForTimeout(1200);await wait(0);
+  await context.setOffline(false);await back();
+  // Switching off wipes, also the memory, and asks nothing any more.
+  await openSettings(page);await settings(page).getByRole('button',{name:'Uitschakelen en token wissen'}).click();await settings(page).getByText(/Uitgeschakeld/).waitFor();
+  const last=tmdb.length;await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.equal(tmdb.length,last);
+  await enable(page);await library();await back();await lock(page);assert.equal(await page.locator('img[data-cover]').count(),0);
+  assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
+ },
+ async 'P12 importbestand kiezen bij terugkeer lukt altijd, met TMDB uit en aan'(){
+  const {context,page,outside,errors}=await session();
+  const other=await context.newPage();await other.goto(site.origin+'/blank/');
+  await (await context.newCDPSession(page)).send('Emulation.setFocusEmulationEnabled',{enabled:false});await page.bringToFront();
+  // High enough for the covers and the import form together.
+  await page.setViewportSize({width:390,height:1800});
+  await page.goto(site.url);await create(page);await addFilm(page,FILM);
+  await page.waitForTimeout(600);
+  const text=await page.evaluate(async()=>{const {encodePortable}=await import('./js/data/portability.js');const d=structuredClone(globalThis.appContext.data);delete d.__pwaSync;return encodePortable(d);});
+  // The app reads the TMDB setting within milliseconds after Core lets the user
+  // in again, so choose at that moment.
+  const rounds=async()=>{
+   await go(page,'overview');await openTools(page);
+   for(let i=0;i<24;i++){
+    await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());
+    await page.evaluate(({text,delay})=>{
+     const choose=()=>{
+      const files=new DataTransfer(),input=document.querySelector('#portable-file');files.items.add(new File([text],'x.json',{type:'application/json'}));
+      input.files=files.files;input.dispatchEvent(new Event('change'));
+     };
+     const poll=()=>{if(globalThis.appContext.getExternalRequestSignal().aborted)setTimeout(poll,0);else setTimeout(choose,delay);};poll();
+    },{text,delay:i%12});
+    await page.bringToFront();
+    const result=await page.waitForFunction(()=>document.querySelector('#portable-status').textContent.match(/gereed|geweigerd|onderbroken/)?.[0]);
+    assert.equal(await result.jsonValue(),'gereed','round '+i);
+    await page.evaluate(()=>{const input=document.querySelector('#portable-file');input.value='';input.dispatchEvent(new Event('change'));});
+   }
+  };
+  await rounds();await enable(page);await rounds();
+  assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
  async 'P11 upgrade vanaf 0.41.2: kluis en instellingen gelijk'(){
   const {context,page,outside,errors}=await session();

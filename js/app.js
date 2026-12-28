@@ -7,7 +7,9 @@ import { renderHistory } from './screens/history.js';
 import { renderDashboard } from './screens/dashboard.js';
 import { renderAnalysis } from './screens/analysis.js';
 import { renderTmdbSettings } from './screens/tmdb-settings.js';
+import { attachPosters } from './screens/poster.js';
 import { renderLibrary,captureLibraryState,prepareLibrary } from './screens/library.js';
+import { countWrite, quietData } from './data/quiet-read.js';
 import { SCHEMA, initialData, migrate, merge, inMergeOrder, getMutationTimestamp } from './data/foundation.js';
 
 const themes = [['','Systeem'],['light','Licht'],['dark','Donker'],['black','Zwart'],['navy','Nachtblauw'],['soft','Zacht'],['contrast','Hoog contrast']];
@@ -46,8 +48,8 @@ function renderLookback(root,ctx,openTitle) {
 
 // The one place where screens write: whatever they do, the stored lists keep
 // the order of merge(). See inMergeOrder().
-const ordered = ctx => Object.create(ctx, { update: { value: mutator =>
-  ctx.update(async draft => inMergeOrder((await mutator(draft)) ?? draft)) } });
+const ordered = ctx => Object.create(ctx, { data: quietData(ctx), update: { value: mutator =>
+  countWrite(() => ctx.update(async draft => inMergeOrder((await mutator(draft)) ?? draft))) } });
 
 export const app = {
   screens: [
@@ -64,7 +66,7 @@ export const app = {
   renderSettings(page,section,ctx) { if (page === 'tmdb') renderTmdbSettings(section,ctx); },
   render(root,coreContext) {
     const ctx = ordered(coreContext);
-    if(ctx.screen==='library'||ctx.screen==='series'){renderLibrary(root,ctx,ctx.screen==='series'?'series':'movie');return;}
+    if(ctx.screen==='library'||ctx.screen==='series'){renderLibrary(root,ctx,ctx.screen==='series'?'series':'movie');attachPosters(root,coreContext);return;}
     const libraryState=captureLibraryState(root);
     const goLibrary=(type,change)=>{prepareLibrary(root,type,change);ctx.go(type==='series'?'series':'library');};
     const openTitle=id=>{
@@ -74,5 +76,6 @@ export const app = {
     if(ctx.screen==='history')renderLookback(root,ctx,openTitle);
     else root.replaceChildren(...renderDashboard(root,ctx,openTitle,goLibrary),dataTools(ctx));
     if(libraryState)root.append(libraryState);
+    attachPosters(root,coreContext);
   }
 };

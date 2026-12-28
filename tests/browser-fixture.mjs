@@ -42,7 +42,9 @@ export const form=(page,action)=>page.locator('form[data-action='+action+']');
 // runtime has no test hook. Run after every load, before unlocking.
 export const observe=page=>page.evaluate(async()=>{
  const {app}=await import('./js/app.js');if(globalThis.observed)return;globalThis.observed=true;
- const render=app.render;app.render=(root,ctx)=>{globalThis.appContext=ctx;return render(root,ctx);};
+ // Read as the screens do; the archived versions have no quiet read.
+ const quiet=await import('./js/data/quiet-read.js').catch(()=>null);
+ const render=app.render;app.render=(root,ctx)=>{globalThis.appContext=quiet?Object.create(ctx,{data:quiet.quietData(ctx)}):ctx;return render(root,ctx);};
 });
 export const data=page=>page.evaluate(()=>globalThis.appContext.data);
 export async function unlock(page,secret=password){

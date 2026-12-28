@@ -3,7 +3,7 @@
 // BIJ ELKE RELEASE: VERSION ophogen (gelijk aan js/config.js).
 // NIEUW BESTAND?    Toevoegen aan PRECACHE.
 
-const VERSION = '0.43.0';
+const VERSION = '0.44.0';
 
 // De cache-naam bevat het pad van de app, zodat meerdere apps onder
 // <gebruiker>.github.io elkaars cache niet opruimen.
@@ -22,6 +22,7 @@ const PRECACHE = [
   './js/config.js',
   './js/app.js',
   './js/data/foundation.js',
+  './js/data/quiet-read.js',
   './js/data/schema.js',
   './js/data/validation.js',
   './js/domain/mutations.js',
@@ -38,9 +39,11 @@ const PRECACHE = [
   './js/provider/tmdb-normalization.js',
   './js/provider/tmdb-adapter.js',
   './js/provider/tmdb-session.js',
-  './js/provider/metadata-preview-fixtures.js',
+  './js/provider/tmdb-image.js',
   './js/screens/tmdb-settings.js',
   './js/screens/tmdb-lookup.js',
+  './js/screens/tmdb-credit.js',
+  './js/screens/poster.js',
   './js/screens/library.js',
   './js/data/reconciliation.js',
   './js/history/causality.js',
@@ -88,6 +91,7 @@ const PRECACHE = [
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
   './icons/favicon-32.png',
+  './icons/tmdb.svg',
 ];
 
 self.addEventListener('install', (event) => {

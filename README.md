@@ -1,5 +1,7 @@
 # Films & Series Backlog
 
+28 december 2026 · Kandidaat 0.44.0 maakt met een eigen token [verbinding met TMDB](docs/phase-5.md) voor afbeeldingen en gegevens, alleen in het werkgeheugen. Niet gepubliceerd en nog niet met een echt token getest.
+
 28 december 2026 · Kandidaat 0.43.0 vervangt de lange lijsten door [schermen met omslagen](docs/phase-8/screens.md): Start, Films en Series. De app tekent de omslagen zelf; echte afbeeldingen van TMDB volgen in een eigen PR. Niet gepubliceerd.
 
 28 december 2026 · Kandidaat 0.42.0 voegt de [TMDB-schermen met verzonnen gegevens](docs/phase-5.md) toe, zonder verbinding met TMDB. Niet gepubliceerd; de D17-poorten blijven gesloten.

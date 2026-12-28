@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSyntheticTmdbAdapter,LIVE_PROVIDER_ENABLED} from '../js/provider/tmdb-adapter.js';
-import {normalizeSearch,normalizeDetails,normalizeSeason,normalizeEpisode,normalizeAvailability,normalizeConfiguration,posterDescriptor,matchCandidates,TMDB_NOTICE,WATCH_ATTRIBUTION} from '../js/provider/tmdb-normalization.js';
+import {createTmdbAdapter,isReadToken} from '../js/provider/tmdb-adapter.js';
+import {normalizeSearch,normalizeDetails,normalizeSeason,normalizeEpisode,normalizeAvailability,normalizeConfiguration,posterDescriptor,matchCandidates,certainMatch,TMDB_NOTICE,WATCH_ATTRIBUTION} from '../js/provider/tmdb-normalization.js';
 import {initialData} from '../js/data/foundation.js';
 import {applyFilmAction} from '../js/domain/films.js';
 import {readFile} from 'node:fs/promises';
@@ -17,22 +17,39 @@ const code=c=>e=>e?.name==='ProviderError'&&e.code===c;
 function fixture(transport,options={}){
  let time=Date.parse('2026-12-04T10:00:00Z'),online=true;
  const controller=new AbortController(),calls=[];
- const adapter=createSyntheticTmdbAdapter({signal:controller.signal,token:'synthetic-fixture-token',now:()=>time,online:()=>online,
+ const adapter=createTmdbAdapter({signal:controller.signal,token:'synthetic-fixture.token-payload.token-signature',now:()=>time,online:()=>online,
   transport:async(url,init)=>{calls.push({url,init});return transport(url,init);},...options});
  return {adapter,calls,controller,tick:(ms=1001)=>{time+=ms;},offline:()=>{online=false;}};
 }
-test('D17 license gate is closed; no network default or production token, CSP remains restricted',async()=>{
- assert.equal(LIVE_PROVIDER_ENABLED,false);
- const signal=new AbortController().signal;
- assert.throws(()=>createSyntheticTmdbAdapter({signal,token:'synthetic-fixture'}),code('disabled'));
- assert.throws(()=>createSyntheticTmdbAdapter({signal,token:'real.token.fixture',transport:()=>{throw Error('must not call')}}),code('disabled'));
- const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
- const app=await readFile(new URL('../js/app.js',import.meta.url),'utf8');
- const sw=await readFile(new URL('../sw.js',import.meta.url),'utf8');
- assert.match(html,/connect-src 'self' https:\/\/api\.github\.com;/);
- assert.doesNotMatch(html,/api\.themoviedb\.org|image\.tmdb\.org/);
- assert.doesNotMatch(app,/tmdb-adapter|createSyntheticTmdbAdapter/);
- assert.doesNotMatch(sw,/https:\/\/api\.themoviedb\.org|https:\/\/image\.tmdb\.org/);
+test('no network default in the adapter, only a read token, and the page policy allows just two TMDB addresses',async()=>{
+ const signal=new AbortController().signal,token='synthetic-fixture.token-payload.token-signature',transport=()=>{throw Error('must not call')};
+ assert.throws(()=>createTmdbAdapter({signal,token}),code('disabled'));
+ for(const bad of [null,'','a'.repeat(32),'a.b.c','two-parts-only.second-part',token+'.four-parts',token+' ',token+'\n','x'.repeat(2100)+'.token-payload.token-signature']){
+  assert.equal(isReadToken(bad),false);assert.throws(()=>createTmdbAdapter({signal,token:bad,transport}),code('disabled'));
+ }
+ const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8'),html=await read('index.html');
+ assert.match(html,/connect-src 'self' https:\/\/api\.github\.com https:\/\/api\.themoviedb\.org https:\/\/image\.tmdb\.org;/);
+ assert.match(html,/img-src 'self' data: blob:;/);assert.match(html,/default-src 'self'; script-src 'self'; style-src 'self';/);
+ assert.doesNotMatch(await read('sw.js'),/themoviedb|image\.tmdb/);
+ for(const path of ['js/provider/tmdb-adapter.js','js/provider/tmdb-session.js','js/provider/tmdb-image.js','js/screens/tmdb-lookup.js','js/screens/tmdb-settings.js','js/screens/tmdb-credit.js','js/screens/poster.js'])
+  assert.doesNotMatch(await read(path),/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|caches\.|ctx\.update\(|setDeviceSettings|innerHTML|api_key/,path);
+});
+test('one odd search row or episode does not hide the others',()=>{
+ assert.deepEqual(normalizeSearch('movie',{page:1,total_pages:1,results:[{id:7},movie,{...movie,id:0}]},1).results.map(x=>x.providerId),[101]);
+ assert.deepEqual(normalizeSeason({...season,episodes:[{...episode,id:304,episode_number:0},episode]},1).episodes.map(x=>x.number),[1]);
+});
+test('only a sure match gives a picture: year, a single title, or one that is far better known',()=>{
+ const rows=(...xs)=>normalizeSearch('movie',{page:1,total_pages:1,results:xs.map(([id,title,date,vote_count,original_title])=>({id,title,release_date:date,vote_count,original_title}))},1).results;
+ const pick=(personal,results)=>certainMatch({type:'movie',...personal},results)?.providerId??null;
+ const remakes=rows([1,'Koning','1994-01-01',9000],[2,'Koning','2019-01-01',8000]);
+ assert.equal(pick({title:'Koning'},remakes),null);assert.equal(pick({title:'koning ',releaseYear:2019},remakes),2);
+ assert.equal(pick({title:'Koning',releaseDay:'1994-06-01'},remakes),1);assert.equal(pick({title:'Koning',releaseYear:2005},remakes),null);
+ const known=rows([1,'Koning','1994-01-01',5],[2,'Koning','2019-01-01',8000]);assert.equal(pick({title:'Koning'},known),2);
+ assert.equal(pick({title:'Koning'},rows([1,'Koning','1994-01-01',0],[2,'Koning','2019-01-01',50])),null);
+ assert.equal(pick({title:'Koning'},rows([1,'Koning en meer','1994-01-01',9000])),null);
+ assert.equal(pick({title:'The King'},rows([1,'Koning','1994-01-01',900,'The King'])),1);
+ const obscure=rows([1,'Koning','1994-01-01',9]);assert.equal(pick({title:'Koning'},obscure),null);assert.equal(pick({title:'Koning',releaseYear:1994},obscure),1);
+ assert.equal(certainMatch({type:'series',title:'Koning'},known),null);
 });
 test('synthetic movie and TV lookup use GET, allowlist, header-only token, language and region',async()=>{
  const x=fixture(async url=>json({page:1,total_pages:1,results:[new URL(url).pathname.endsWith('/movie')?movie:tv]}));
@@ -44,9 +61,9 @@ test('synthetic movie and TV lookup use GET, allowlist, header-only token, langu
   for(const {url,init} of x.calls){
    const u=new URL(url);assert.equal(u.origin,'https://api.themoviedb.org');
    assert.equal(u.searchParams.get('language'),'nl-NL');assert.equal(u.searchParams.get('include_adult'),'false');
-   assert.equal(init.method,'GET');assert.equal(init.headers.Authorization,'Bearer synthetic-fixture-token');
+   assert.equal(init.method,'GET');assert.equal(init.headers.Authorization,'Bearer synthetic-fixture.token-payload.token-signature');
    assert.equal(init.cache,'no-store');assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');assert.equal(init.referrerPolicy,'no-referrer');
-   assert.equal(url.includes('synthetic-fixture-token'),false);assert.equal(u.searchParams.has('api_key'),false);
+   assert.equal(url.includes('synthetic-fixture.token-payload.token-signature'),false);assert.equal(u.searchParams.has('api_key'),false);
   }
   assert.equal(new URL(x.calls[0].url).searchParams.get('query'),'Fixture & test /?token=');
   assert.equal(new URL(x.calls[0].url).searchParams.get('region'),'NL');
@@ -124,7 +141,7 @@ test('cache size and entry limits, explicit purge, no response-body or secret in
  try{
   for(let id=1;id<=35;id++){await x.adapter.details('movie',id);x.tick();}
   assert.equal(x.adapter.getStatus().cacheEntries,32);assert.ok(x.adapter.getStatus().cacheBytes<=512*1024);
-  assert.equal(JSON.stringify(x.adapter.getStatus()).includes('synthetic-fixture-token'),false);
+  assert.equal(JSON.stringify(x.adapter.getStatus()).includes('synthetic-fixture.token-payload.token-signature'),false);
   await x.adapter.details('movie',1);assert.equal(x.calls.length,36);
   x.adapter.clearCache();assert.equal(x.adapter.getStatus().cacheEntries,0);
  }finally{x.adapter.close();}
@@ -164,14 +181,14 @@ test('abort closes session, cancels in-flight/queued work and rejects late resul
  const result=await all;assert.ok(result.every(x=>x.status==='rejected'&&code('aborted')(x.reason)));
  assert.equal(x.adapter.getStatus().closed,true);assert.equal(x.adapter.getStatus().cacheEntries,0);
  await assert.rejects(x.adapter.details('movie',101),code('aborted'));
- assert.ok(x.calls.every(c=>c.init.signal.aborted));assert.ok(x.calls.length<=2);
+ assert.ok(x.calls.every(c=>c.init.signal.aborted));assert.ok(x.calls.length<=4);
 });
-test('request scheduling limits concurrent starts and respects rolling one-second window',async()=>{
+test('request scheduling allows four at a time and ten per second',async()=>{
  const timestamps=[];let active=0,peak=0;
  const x=fixture(async url=>{timestamps.push(Date.now());peak=Math.max(peak,++active);await new Promise(r=>setTimeout(r,20));active--;return json({...movie,id:Number(new URL(url).pathname.split('/').at(-1))});},{now:Date.now});
  try{
-  await Promise.all([1,2,3].map(id=>x.adapter.details('movie',id)));
-  assert.ok(peak<=2);assert.ok(timestamps[2]-timestamps[0]>=990);
+  await Promise.all(Array.from({length:11},(_,i)=>x.adapter.details('movie',i+1)));
+  assert.ok(peak<=4);assert.ok(timestamps[10]-timestamps[0]>=990);
  }finally{x.adapter.close();}
 });
 test('request timeout aborts transport and does not cache a late response',async t=>{
@@ -216,7 +233,7 @@ test('malformed UTF-8 response fails closed and time reversal invalidates cache'
 test('expired availability leaves memory by itself; details stay for their own period',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
  let time=Date.parse('2026-12-04T10:00:00Z');const start=time,controller=new AbortController();
- const adapter=createSyntheticTmdbAdapter({signal:controller.signal,token:'synthetic-fixture-token',now:()=>time,transport:async url=>json(url.includes('watch')?providers:movie)});
+ const adapter=createTmdbAdapter({signal:controller.signal,token:'synthetic-fixture.token-payload.token-signature',now:()=>time,transport:async url=>json(url.includes('watch')?providers:movie)});
  try{
   await adapter.details('movie',101);await adapter.availability('movie',101,'NL');assert.equal(adapter.getStatus().cacheEntries,2);
   // Reading the status also cleans up, so turn the clock back before it.
