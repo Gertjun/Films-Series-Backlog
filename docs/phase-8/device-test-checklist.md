@@ -1,8 +1,16 @@
 # Testlijst Films & Series Backlog op iPhone, iPad en Windows
 
-28 december 2026 · concept · nog niets getest op echte apparaten
+28 december 2026 · akkoord van de opdrachtgever zonder uitgevoerde stappen
 
-Concept voor kandidaat 0.41.2. De testversies komen op https://gertjun.github.io/Films-Series-Backlog-Test/. De lijst kan starten zodra GitHub Pages daar aanstaat. Deel 6 vraagt daarnaast een aparte, door jou goedgekeurde synchronisatieomgeving.
+Concept voor kandidaat 0.41.2. De testversies staan op https://gertjun.github.io/Films-Series-Backlog-Test/. Ze staan daar sinds 28 december 2026 online. Deel 6 vraagt daarnaast een aparte, door jou goedgekeurde synchronisatieomgeving.
+
+## Akkoord van de opdrachtgever
+
+Geert gaf op 28 december 2026 akkoord zonder deze lijst uit te voeren: "We hebben veel van deze functies al getest en goed bevonden in een andere app. Voor mij is dit nu akkoord."
+
+- Alle 61 stappen staan op NIET GEDAAN. Er zijn voor Films & Series Backlog geen uitslagen op echte apparaten gemeld.
+- De uitslagen uit de andere app zijn hier niet vastgelegd of gecontroleerd.
+- Dit is geen akkoord op samenvoegen, publiceren of in gebruik nemen.
 
 ## Voorbereiding
 
