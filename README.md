@@ -1,6 +1,6 @@
 # Films & Series Backlog
 
-28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en bij appinstellingen. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.
+28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en na een bevestigde appinstelling. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.
 
 > **Stand 25 december 2026:** kandidaat v0.41.1 op [Core v1.12.1](https://github.com/Gertjun/PWA-Core/releases/tag/v1.12.1) met de kluis in IndexedDB. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens. De [herbeoordeling](https://github.com/Gertjun/PWA-Core/pull/95#issuecomment-8076272803) samen met Core gaf GO. v0.41.1 herstelt daarna het verdwijnende importvoorbeeld (D22); dat deel is door een andere sessie beoordeeld met [GO in PR #3](https://github.com/Gertjun/Films-Series-Backlog/pull/3). Nog niet in gebruik nemen: dat vraagt apart akkoord van Geert. iPhone, iPad, Safari, Windows, echte passkeys en echt GitHub zijn niet getest. De tekst hieronder over v0.40.0 en Core v1.10.0 is de eerdere stand.
 
