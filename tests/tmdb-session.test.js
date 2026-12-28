@@ -21,7 +21,7 @@ test('the same signal is checked before and after the token is read; a read fail
  const x=context();let reads=0;x.ctx.getAppDeviceSettings=async()=>{reads++;return {tmdb:own};};x.controller.abort();
  await assert.rejects(openTmdbSession(x.ctx,{transport}),code('aborted'));assert.equal(reads,0);
  const y=context();let release;y.ctx.getAppDeviceSettings=()=>new Promise(r=>{release=r;});
- const settled=assert.rejects(openTmdbSession(y.ctx,{transport}),code('aborted'));y.controller.abort();release({tmdb:own});await settled;
+ const settled=assert.rejects(openTmdbSession(y.ctx,{transport}),code('aborted'));while(!release)await new Promise(setImmediate);y.controller.abort();release({tmdb:own});await settled;
  const z=context();z.ctx.getAppDeviceSettings=async()=>{z.ctx.getExternalRequestSignal=()=>new AbortController().signal;return {tmdb:own};};
  await assert.rejects(openTmdbSession(z.ctx,{transport}),code('aborted'));
  const bad=context();bad.ctx.getAppDeviceSettings=async()=>{throw Error('synthetic secret');};

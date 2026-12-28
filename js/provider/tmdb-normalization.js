@@ -114,10 +114,12 @@ export function matchCandidates(personal,results){
 // The one result that surely is this title, or null. Without a stored link a
 // doubtful match must not lead to the picture of another film. Of several films
 // with the same name only one that is far better known than the rest is sure.
+// Without a year even a single one must be known: a namesake says too little.
 export function certainMatch(personal,results){
  const found=matchCandidates(personal,results);
  const known=found.find(x=>x.reason==='providerIdentity');if(known)return known.candidate;
  const year=personal.releaseYear??(isDay(personal.releaseDay)?Number(personal.releaseDay.slice(0,4)):null);
  const sure=found.filter(x=>x.reason===(year===null?'titleOnly':'titleAndYear')).map(x=>x.candidate).sort((a,b)=>b.voteCount-a.voteCount);
- return sure.length===1||sure.length>1&&sure[0].voteCount>=100&&sure[0].voteCount>=20*sure[1].voteCount?sure[0]:null;
+ if(sure.length===1&&year!==null)return sure[0];
+ return sure.length&&sure[0].voteCount>=100&&sure[0].voteCount>=20*(sure[1]?.voteCount??0)?sure[0]:null;
 }

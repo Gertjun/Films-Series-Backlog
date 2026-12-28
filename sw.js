@@ -22,6 +22,7 @@ const PRECACHE = [
   './js/config.js',
   './js/app.js',
   './js/data/foundation.js',
+  './js/data/quiet-read.js',
   './js/data/schema.js',
   './js/data/validation.js',
   './js/domain/mutations.js',

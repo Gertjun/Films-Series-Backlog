@@ -47,7 +47,8 @@ test('only a sure match gives a picture: year, a single title, or one that is fa
  const known=rows([1,'Koning','1994-01-01',5],[2,'Koning','2019-01-01',8000]);assert.equal(pick({title:'Koning'},known),2);
  assert.equal(pick({title:'Koning'},rows([1,'Koning','1994-01-01',0],[2,'Koning','2019-01-01',50])),null);
  assert.equal(pick({title:'Koning'},rows([1,'Koning en meer','1994-01-01',9000])),null);
- assert.equal(pick({title:'The King'},rows([1,'Koning','1994-01-01',9,'The King'])),1);
+ assert.equal(pick({title:'The King'},rows([1,'Koning','1994-01-01',900,'The King'])),1);
+ const obscure=rows([1,'Koning','1994-01-01',9]);assert.equal(pick({title:'Koning'},obscure),null);assert.equal(pick({title:'Koning',releaseYear:1994},obscure),1);
  assert.equal(certainMatch({type:'series',title:'Koning'},known),null);
 });
 test('synthetic movie and TV lookup use GET, allowlist, header-only token, language and region',async()=>{

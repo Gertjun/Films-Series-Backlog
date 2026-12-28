@@ -1,6 +1,7 @@
 // D17: the only bridge between the Core D31 app context and TMDB. The token
 // lives in the encrypted device settings of this device, never in the vault,
 // sync or a normal backup. Provider data stays in memory.
+import {readQuietly} from '../data/quiet-read.js';
 import {createTmdbAdapter,isReadToken} from './tmdb-adapter.js';
 import {ProviderError} from './tmdb-normalization.js';
 const KEY='tmdb',LOCALE='nl-NL';
@@ -15,7 +16,9 @@ export function noteQuota(until){quotaUntil=Math.max(quotaUntil,Math.min(until,D
 // Screens with provider data start again when the user switches it on or off.
 const listeners=new Set();
 export function onProviderChange(listener){listeners.add(listener);}
-const changed=()=>{for(const listener of listeners)listener();};
+// Contexts where TMDB is off: no second read of the settings. Never a token.
+let off=new WeakSet();
+const changed=()=>{off=new WeakSet();for(const listener of listeners)listener();};
 
 function sessionSignal(ctx){
  if(typeof ctx?.getExternalRequestSignal!=='function')throw new ProviderError('disabled');
@@ -25,17 +28,18 @@ function sessionSignal(ctx){
 }
 export async function openTmdbSession(ctx,{transport=live}={}){
  const signal=sessionSignal(ctx);
- let own;
- try{own=(await ctx.getAppDeviceSettings())?.[KEY];}
+ if(off.has(ctx))throw new ProviderError('disabled');
+ const seen=off;let own;
+ try{own=(await readQuietly(ctx,()=>ctx.getAppDeviceSettings()))?.[KEY];}
  catch{throw new ProviderError(signal.aborted?'aborted':'disabled');}
  // Never bind a completed read to a newer session.
  if(signal.aborted||ctx.getExternalRequestSignal()!==signal)throw new ProviderError('aborted');
- if(own?.enabled!==true||!isReadToken(own.token))throw new ProviderError('disabled');
+ if(own?.enabled!==true||!isReadToken(own.token)){seen.add(ctx);throw new ProviderError('disabled');}
  return createTmdbAdapter({signal,transport,token:own.token,locale:LOCALE,region:knownRegion(own.region)?own.region:'NL',online});
 }
 // Never returns the token itself.
 export async function readTmdb(ctx){
- const own=(await ctx.getAppDeviceSettings())?.[KEY];
+ const own=(await readQuietly(ctx,()=>ctx.getAppDeviceSettings()))?.[KEY];
  return {enabled:own?.enabled===true&&isReadToken(own.token),region:knownRegion(own?.region)?own.region:'NL'};
 }
 // A token is stored only after TMDB has accepted it.

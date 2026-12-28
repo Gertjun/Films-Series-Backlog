@@ -268,6 +268,8 @@ const probes={
   const images=page.locator('#film-list img[data-cover]'),far=page.locator('[data-film-id]').filter({hasText:'Voorbeeldfilm Bekend'});
   const shown=()=>images.evaluateAll(xs=>xs.map(x=>globalThis.appContext.data.mediaTitles.find(t=>t.id===x.dataset.cover).title+(x.complete&&x.naturalWidth===342&&x.alt===''&&x.className==='cover'?'':' BROKEN')));
   const wait=n=>page.waitForFunction(n=>document.querySelectorAll('#film-list img[data-cover]').length===n,n);
+  // How many fit on the screen afterwards depends on scrolling; this one always does.
+  const back=()=>page.waitForFunction(title=>[...document.querySelectorAll('#film-list img[data-cover]')].some(x=>globalThis.appContext.data.mediaTitles.find(t=>t.id===x.dataset.cover).title===title),FILM);
   const library=async()=>{await go(page,'overview');await go(page,'library');await page.evaluate(()=>scrollTo(0,0));};
   await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.deepEqual(tmdb,[],'nothing goes out while TMDB is off');
   await enable(page);tmdb.length=0;const before=await stored(page);
@@ -285,14 +287,45 @@ const probes={
   // Another window: pictures away at once, back by themselves afterwards.
   await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await wait(0);assert.equal(await page.locator('#app-root > .tmdb-credit').count(),0);
   assert.equal(await page.locator('#film-list svg[data-cover]').count(),names.length);
-  await page.bringToFront();await page.waitForFunction(()=>document.hasFocus());await wait(1);
+  await page.bringToFront();await page.waitForFunction(()=>document.hasFocus());await back();
   // Offline keeps the drawn cover; the connection back brings the picture.
   await context.setOffline(true);await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());await page.bringToFront();await page.waitForTimeout(1200);await wait(0);
-  await context.setOffline(false);await wait(1);
+  await context.setOffline(false);await back();
   // Switching off wipes, also the memory, and asks nothing any more.
   await openSettings(page);await settings(page).getByRole('button',{name:'Uitschakelen en token wissen'}).click();await settings(page).getByText(/Uitgeschakeld/).waitFor();
   const last=tmdb.length;await library();await page.waitForTimeout(500);assert.deepEqual(await shown(),[]);assert.equal(tmdb.length,last);
-  await enable(page);await library();await wait(1);await lock(page);assert.equal(await page.locator('img[data-cover]').count(),0);
+  await enable(page);await library();await back();await lock(page);assert.equal(await page.locator('img[data-cover]').count(),0);
+  assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
+ },
+ async 'P12 importbestand kiezen bij terugkeer lukt altijd, met TMDB uit en aan'(){
+  const {context,page,outside,errors}=await session();
+  const other=await context.newPage();await other.goto(site.origin+'/blank/');
+  await (await context.newCDPSession(page)).send('Emulation.setFocusEmulationEnabled',{enabled:false});await page.bringToFront();
+  // High enough for the covers and the import form together.
+  await page.setViewportSize({width:390,height:1800});
+  await page.goto(site.url);await create(page);await addFilm(page,FILM);
+  await page.waitForTimeout(600);
+  const text=await page.evaluate(async()=>{const {encodePortable}=await import('./js/data/portability.js');const d=structuredClone(globalThis.appContext.data);delete d.__pwaSync;return encodePortable(d);});
+  // The app reads the TMDB setting within milliseconds after Core lets the user
+  // in again, so choose at that moment.
+  const rounds=async()=>{
+   await go(page,'overview');await openTools(page);
+   for(let i=0;i<24;i++){
+    await other.bringToFront();await page.waitForFunction(()=>!document.hasFocus());
+    await page.evaluate(({text,delay})=>{
+     const choose=()=>{
+      const files=new DataTransfer(),input=document.querySelector('#portable-file');files.items.add(new File([text],'x.json',{type:'application/json'}));
+      input.files=files.files;input.dispatchEvent(new Event('change'));
+     };
+     const poll=()=>{if(globalThis.appContext.getExternalRequestSignal().aborted)setTimeout(poll,0);else setTimeout(choose,delay);};poll();
+    },{text,delay:i%12});
+    await page.bringToFront();
+    const result=await page.waitForFunction(()=>document.querySelector('#portable-status').textContent.match(/gereed|geweigerd|onderbroken/)?.[0]);
+    assert.equal(await result.jsonValue(),'gereed','round '+i);
+    await page.evaluate(()=>{const input=document.querySelector('#portable-file');input.value='';input.dispatchEvent(new Event('change'));});
+   }
+  };
+  await rounds();await enable(page);await rounds();
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
  async 'P11 upgrade vanaf 0.41.2: kluis en instellingen gelijk'(){
