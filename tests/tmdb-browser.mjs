@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
 import {TMDB_NOTICE} from '../js/provider/tmdb-normalization.js';
-import {fixture,form,data,unlock,create,go,lock,status,addFilm} from './browser-fixture.mjs';
+import {fixture,form,data,unlock,create,go,lock,status,addFilm,password} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_0412_ROOT;assert.ok(oldRoot,'Archive version 0.41.2.');
 const shots=process.env.FILMS_SCREENSHOT_DIR,TOKEN='synthetic-metadata-preview',FILM='Voorbeeldfilm Aurora';
 const site=await fixture();
@@ -72,7 +72,8 @@ const probes={
   await openDetail(page);
   await block(page).getByRole('button',{name:'Aanbod bekijken'}).click();await block(page).getByText('Abonnement: Voorbeeldabonnement').waitFor();
   assert.match(await block(page).locator('#tmdb-offers').textContent(),/Bron: JustWatch, via TMDB .*Geen garantie/);
-  assert.equal(await block(page).locator('[lang=en]').textContent(),TMDB_NOTICE);
+  assert.equal(await block(page).locator('#tmdb-results > [lang=en]').textContent(),TMDB_NOTICE);
+  assert.equal(await block(page).locator('#tmdb-detail > [lang=en]').textContent(),TMDB_NOTICE);
   assert.equal(await block(page).getByRole('button',{name:/overnemen/i}).count(),0);
   const requests=await page.evaluate(()=>globalThis.tmdbRequests);
   assert.deepEqual(requests.map(r=>new URL(r.url).pathname),['/3/search/movie','/3/movie/910001','/3/movie/910001/watch/providers']);
@@ -112,13 +113,38 @@ const probes={
   await openTitle(page);await block(page).getByText('Filmgegevens van TMDB staan uit op dit apparaat.').waitFor();
   assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);await context.close();
  },
+ async 'P3 herstelbestanden in de IndexedDB-opslag: de drie instellingenkopieën bevatten het token, alleen versleuteld'(){
+  const {context,page,outside,errors}=await session();
+  await page.goto(site.url);await create(page);await enable(page);await go(page,'library');
+  // Another writer changed the stored record: the next write is refused.
+  await page.evaluate(prefix=>new Promise((ok,no)=>{const r=indexedDB.open('pwa-core-vault:'+prefix);r.onerror=no;r.onsuccess=()=>{
+   const db=r.result,tx=db.transaction(db.objectStoreNames[0],'readwrite'),cursor=tx.objectStore(db.objectStoreNames[0]).openCursor();
+   cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;c.update({...c.value,revision:crypto.randomUUID()});c.continue();};
+   tx.oncomplete=()=>{db.close();ok();};tx.onabort=no;};}),APP.storagePrefix);
+  await page.locator('#film-add [name=title]').fill('Conflict');await page.locator('#film-add [type=submit]').click();
+  const save=async action=>{const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-action='+action+']').click()]);return [file.suggestedFilename(),await readFile(await file.path(),'utf8')];};
+  const files=[await save('export-vault'),await save('export-device')];
+  await page.locator('[data-action=prepare-conflict]').click();await page.locator('[data-action=save-conflict-0]').waitFor();
+  for(let i=0;i<4;i++)files.push(await save('save-conflict-'+i));
+  const found=await page.evaluate(async({files,password,token})=>{
+   const c=await import('./js/core/crypto.js'),env=JSON.parse(files[0][1]);
+   const key=await c.unwrapDataKey(env.wrappedKey,await c.passwordKey(password,c.b64ToBytes(env.kdf.salt),env.kdf.iterations)),out={};
+   for(const [name,text] of files){const box=JSON.parse(text);out[name]=[text.includes(token),JSON.stringify(await c.decryptJSON(box.payload??box,key)).includes(token)];}
+   return out;
+  },{files,password,token:TOKEN});
+  // [readable in the file, present after decryption]
+  assert.deepEqual(found,{'kluis-herstel.json':[false,false],'apparaatinstellingen-herstel.json':[false,true],'kluis-conflict-lokaal.json':[false,false],
+   'apparaatinstellingen-conflict-lokaal.json':[false,true],'kluis-conflict-opslag.json':[false,false],'apparaatinstellingen-conflict-opslag.json':[false,true]});
+  assert.deepEqual(outside,[]);// Only the refused write itself is reported.
+  assert.deepEqual(errors,['De IndexedDB-kluisopslag is niet beschikbaar of niet bevestigd.']);await context.close();
+ },
  async 'P4 wissen: ander venster, navigatie, instellingen, sluiten, vergrendelen, verlopen en een laat antwoord'(){
   const {context,page,outside,errors}=await session();
   const other=await context.newPage();await other.goto(site.origin+'/blank/');
   await (await context.newCDPSession(page)).send('Emulation.setFocusEmulationEnabled',{enabled:false});
   await page.bringToFront();
   // Catch the two expiry timers of the block so that they can run at once.
-  await page.addInitScript(()=>{const real=globalThis.setTimeout;globalThis.setTimeout=(f,ms,...a)=>{if(ms===900000&&String(f).includes('wiped'))globalThis.expireAll=f;if(ms>240000&&String(f).includes('Het aanbod is verlopen'))globalThis.expireOffers=f;return real(f,ms,...a);};});
+  await page.addInitScript(()=>{const real=globalThis.setTimeout;globalThis.setTimeout=(f,ms,...a)=>{if(ms===900000&&String(f).includes('focused'))globalThis.expireAll=f;if(ms>240000&&String(f).includes('Het aanbod is verlopen'))globalThis.expireOffers=f;return real(f,ms,...a);};});
   await page.goto(site.url);await create(page);await addFilm(page,FILM);await enable(page);
   const wiped=()=>block(page).getByText('De gegevens van TMDB zijn gewist.',{exact:true}).waitFor();
   await openTitle(page);await openDetail(page);
@@ -165,13 +191,23 @@ const probes={
   await page.locator('[data-series-id]').filter({hasText:'Voorbeeldserie Atlas'}).waitFor();
   const fits=async what=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,what);
   const shot=async(name,part=settings)=>{if(!shots)return;const size=page.viewportSize();await page.setViewportSize({width:size.width,height:2600});await part(page).screenshot({path:shots+'/'+name+'.png'});await page.setViewportSize(size);};
-  await openSettings(page);await fits('settings off');await shot('instellingen-uit');await enable(page);await shot('instellingen-aan');
+  await openSettings(page);await fits('settings off');await shot('instellingen-uit');
+  // Keyboard focus stays in the panel while it is rebuilt.
+  const active=()=>page.evaluate(()=>document.activeElement.name||document.activeElement.textContent);
+  const press=async(name,done)=>{await settings(page).getByRole('button',{name}).focus();await page.keyboard.press('Enter');await settings(page).getByText(done).waitFor();};
+  await press('Uitproberen met verzonnen gegevens','Ingeschakeld met verzonnen gegevens.');assert.equal(await active(),'Aan op dit apparaat, met verzonnen gegevens');
+  await press('Verbinding testen',/De proef met verzonnen gegevens werkt/);assert.equal(await active(),'Verbinding testen');
+  await settings(page).locator('[name=tmdbRegion]').focus();await settings(page).locator('[name=tmdbRegion]').selectOption('BE');await settings(page).getByText('Land opgeslagen.').waitFor();assert.equal(await active(),'tmdbRegion');
+  await press('Uitschakelen en token wissen',/Uitgeschakeld/);assert.equal(await active(),'Uit op dit apparaat');
+  await enable(page);await shot('instellingen-aan');
   await go(page,'library');await page.locator('[data-film-id]').first().click();
   // From here with the keyboard alone.
   await block(page).locator('summary').first().focus();await page.keyboard.press('Enter');await block(page).locator('[name=tmdbQuery]').waitFor();
   await page.keyboard.press('Tab');await page.keyboard.press('Tab');await page.keyboard.press('Tab');await page.keyboard.press('Enter');
   await block(page).getByText(/Geen resultaten|resultaten voor|resultaat voor/).waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Gevonden bij TMDB');
+  await block(page).getByRole('button',{name:'Opnieuw zoeken'}).focus();await page.keyboard.press('Enter');assert.equal(await active(),'tmdbQuery');
+  await block(page).getByRole('heading',{name:'Gevonden bij TMDB'}).focus();
   await page.keyboard.press('Tab');assert.match(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),/^Gegevens bekijken van /);
   await page.keyboard.press('Enter');await block(page).getByRole('heading',{name:/^Volgens TMDB/}).waitFor();
   assert.match(await page.evaluate(()=>document.activeElement.textContent),/^Volgens TMDB/);

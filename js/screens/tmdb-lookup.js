@@ -27,6 +27,7 @@ const errors={
  busy:'Er staan te veel verzoeken klaar. Probeer het zo opnieuw.',
  invalid:'TMDB gaf een antwoord dat de app niet vertrouwt. Er is niets getoond.'};
 const stamp=r=>hint('Bron: TMDB'+(r.synthetic?' (verzonnen voorbeeld)':'')+' · opgehaald '+new Date(r.fetchedAt).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'})+' · Nederlands');
+const notice=()=>h('p',{class:'hint',lang:'en'},TMDB_NOTICE);
 export function renderTmdbLookup(title,ctx){
  const body=h('div',{class:'stack'}),host=h('details',{class:'tmdb-lookup',id:'tmdb-lookup'},h('summary',{},'Opzoeken bij TMDB'),body);
  let session=null,last=null,generation=0;
@@ -44,32 +45,35 @@ export function renderTmdbLookup(title,ctx){
   old.signal.removeEventListener('abort',old.wipe);document.removeEventListener('settings:open',old.wipe);
   old.adapter.close();
  }
- function wiped(message='De gegevens van TMDB zijn gewist.'){
+ function wiped(message='De gegevens van TMDB zijn gewist.',refocus=false){
   stop();
   if(!host.isConnected){fill(body);return;}
-  fill(body,h('p',{role:'status'},message),button('Opnieuw zoeken',()=>void begin(last),'btn btn-primary'));
+  show(refocus,h('p',{role:'status'},message),button('Opnieuw zoeken',()=>void begin(last,true),'btn btn-primary'));
  }
- async function begin(repeat=null){
+ // Keyboard focus must not fall back to the start of the page.
+ function show(refocus,...nodes){fill(body,...nodes);if(refocus)body.querySelector('button')?.focus();}
+ const focused=()=>document.hasFocus()&&body.contains(document.activeElement);
+ async function begin(repeat=null,refocus=false){
   stop();const mine=generation;
   let state=null;
   try{state=await readSyntheticTmdb(ctx);}catch{/* Shown below. */}
   if(mine!==generation||!host.isConnected||!host.open)return;
-  if(!state){fill(body,h('p',{role:'status'},'De instelling kon niet worden gelezen.'),button('Opnieuw proberen',()=>void begin(repeat)));return;}
-  if(!state.enabled){fill(body,h('p',{},'Filmgegevens van TMDB staan uit op dit apparaat.'),toSettings());return;}
+  if(!state){show(refocus,h('p',{role:'status'},'De instelling kon niet worden gelezen.'),button('Opnieuw proberen',()=>void begin(repeat,true)));return;}
+  if(!state.enabled){show(refocus,h('p',{},'Filmgegevens van TMDB staan uit op dit apparaat.'),toSettings());return;}
   const signal=ctx.getExternalRequestSignal();
   let adapter;
   try{adapter=await openSyntheticTmdbSession(ctx,{transport:previewTransport});}
-  catch{if(mine===generation&&host.isConnected)wiped('Zoeken is nu niet mogelijk.');return;}
+  catch{if(mine===generation&&host.isConnected)wiped('Zoeken is nu niet mogelijk.',refocus);return;}
   if(mine!==generation||signal.aborted||!host.isConnected||!host.open){adapter.close();return;}
   const wipe=()=>{if(session?.adapter===adapter)wiped();};
   const started=Date.now();
-  session={adapter,signal,wipe,started,region:state.region,timer:setTimeout(wipe,SESSION_MS),offersTimer:null,busy:false,
+  session={adapter,signal,wipe,started,region:state.region,timer:setTimeout(()=>{if(session?.adapter===adapter)wiped(undefined,focused());},SESSION_MS),offersTimer:null,busy:false,
    observer:new MutationObserver(()=>{if(!host.isConnected)stop();})};
   session.observer.observe(document.body,{childList:true,subtree:true});
   signal.addEventListener('abort',wipe,{once:true});document.addEventListener('settings:open',wipe);
-  screen(session,repeat);
+  screen(session,repeat,refocus);
  }
- function screen(own,repeat){
+ function screen(own,repeat,refocus){
   const live=()=>session===own&&!own.signal.aborted&&host.isConnected&&Date.now()>=own.started&&Date.now()-own.started<SESSION_MS;
   const query=h('input',{name:'tmdbQuery',type:'search',required:true,maxlength:200,autocomplete:'off',value:repeat?.query??title.title.slice(0,200)});
   const ownYear=title.releaseYear??(title.releaseDay?Number(title.releaseDay.slice(0,4)):'');
@@ -121,8 +125,9 @@ export function renderTmdbLookup(title,ctx){
      found.map(({candidate:c,reason,yearConflict})=>h('section',{class:'stack tmdb-result'},h('strong',{},c.title+' ('+(c.releaseYear??'jaar onbekend')+')'),
       hint(reasons[reason]+(yearConflict?' · jaar wijkt af':'')),
       button('Gegevens bekijken',()=>open(c)))),
-     found.length?hint('Bekijken maakt geen blijvende koppeling.'):null,stamp(response));
-    for(const [i,b] of [...results.querySelectorAll('button')].entries())b.setAttribute('aria-label','Gegevens bekijken van '+found[i].candidate.title+' ('+(found[i].candidate.releaseYear??'jaar onbekend')+')');
+     found.length?hint('Bekijken maakt geen blijvende koppeling.'):null,
+     button('Opnieuw zoeken',()=>{query.focus();query.select();}),stamp(response),notice());
+    for(const [i,b] of [...results.querySelectorAll('.tmdb-result button')].entries())b.setAttribute('aria-label','Gegevens bekijken van '+found[i].candidate.title+' ('+(found[i].candidate.releaseYear??'jaar onbekend')+')');
     head.focus();
    });
   });
@@ -140,7 +145,7 @@ export function renderTmdbLookup(title,ctx){
      h('section',{class:'stack tmdb-result'},h('h4',{},'Streamingaanbod in '+regionName(own.region)),
       button('Aanbod bekijken',()=>openOffers(x,offers)),offers),
      button('Sluiten en wissen',()=>{host.open=false;host.querySelector('summary').focus();}),
-     stamp(response),h('p',{class:'hint',lang:'en'},TMDB_NOTICE));
+     stamp(response),notice());
     head.focus();
    });
   }
@@ -169,6 +174,7 @@ export function renderTmdbLookup(title,ctx){
    });
   }
   fill(body,search,status,problem,results,detail);
+  if(refocus)search.querySelector('[type=submit]').focus();
   if(repeat)search.requestSubmit();
  }
  return host;

@@ -120,13 +120,13 @@ try {
   const snapshot=()=>page.evaluate(async()=>{const v=await import('./js/core/vault.js');return {data:v.getData(),vault:localStorage.getItem(v.KEYS.vault),device:localStorage.getItem(v.KEYS.device),revision:v.getRevision()};});
   // The fictional preview is gone; tmdb-browser.mjs covers its replacement.
   assert.equal(await page.locator('#metadata-preview').count(),0);
-  // P3: the encrypted settings recovery file does contain the token.
+  // P3 in the older localStorage shell; tmdb-browser.mjs covers the shipped one.
   assert.deepEqual(await page.evaluate(async()=>{
     const v=await import('./js/core/vault.js'),c=await import('./js/core/crypto.js');
     const file=await v.createDeviceSettingsRecovery(await v.getDeviceSettings()),vault=await v.createRecoveryEnvelope(),has=x=>JSON.stringify(x).includes('synthetic-film-browser');
     return {plain:has(file),decrypted:has(await c.decryptJSON(file,v.getDataKey())),vault:has(await c.decryptJSON(vault.payload,v.getDataKey()))};
   }),{plain:false,decrypted:true,vault:false});
-  console.log('PASS: P3 settings recovery file holds the token encrypted only; vault recovery copy does not hold it');
+  console.log('PASS: P3 (localStorage shell) settings recovery file holds the token encrypted only; vault recovery copy does not hold it');
   // The app-owned settings page also works in the localStorage shell.
   await page.locator('.app-nav-btn[data-screen=settings]').click();
   await page.locator('#settings-menu [data-page=tmdb]').click();

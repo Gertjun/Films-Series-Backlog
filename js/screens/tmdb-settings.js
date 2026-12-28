@@ -23,25 +23,33 @@ export function renderTmdbSettings(section,ctx){
  // One action at a time; nothing is written after the page was left.
  async function run(work,done){
   if(busy||!host.isConnected)return;
+  const used=panel.contains(document.activeElement)?document.activeElement:null;
   busy=true;status.textContent='Bezig…';
   let message;
   try{await work();message=done;}
   catch{message='Dat is niet gelukt. Probeer het opnieuw.';}
   busy=false;
   if(!host.isConnected)return;
-  await load();status.textContent=message;
+  await load(used);status.textContent=message;
  }
- async function load(focus=false){
+ // The panel is rebuilt; keyboard focus returns to the same control, or to the
+ // new state when that control is gone.
+ function restore(used){
+  if(!used||document.activeElement!==document.body)return;
+  const same=[...panel.querySelectorAll('button,select')].find(x=>used.name?x.name===used.name:x.textContent===used.textContent);
+  (same??panel.querySelector('[tabindex="-1"]'))?.focus();
+ }
+ async function load(used=null){
   let state;
   try{state=await readSyntheticTmdb(ctx);}
-  catch{if(host.isConnected)panel.replaceChildren(h('p',{class:'form-error'},'De instelling kon niet worden gelezen.'),button('Opnieuw proberen',()=>load(true)));return;}
+  catch{if(host.isConnected)panel.replaceChildren(h('p',{class:'form-error'},'De instelling kon niet worden gelezen.'),button('Opnieuw proberen',e=>load(e.currentTarget)));restore(used);return;}
   if(!host.isConnected)return;
-  panel.replaceChildren(...(state.enabled?on(state):off()));
+  panel.replaceChildren(...(state.enabled?on(state):off()));restore(used);
  }
  function off(){return [
-  h('p',{},h('strong',{},'Uit op dit apparaat')),
+  h('p',{tabindex:'-1'},h('strong',{},'Uit op dit apparaat')),
   hint('Zoek zelf gegevens op bij een film of serie. Ze blijven alleen in het werkgeheugen en komen nooit in je kluis, synchronisatie of back-up.'),
-  h('p',{},h('strong',{},'TMDB ziet straks: '),'je IP-adres, je token en de titels die je opzoekt en bekijkt.'),
+  h('p',{},h('strong',{},'TMDB ziet straks: '),'je IP-adres, je token, de titel en het jaar die je opzoekt, het TMDB-nummer van wat je bekijkt, en je taal en land.'),
   h('p',{},h('strong',{},'TMDB ziet nooit: '),'je kijkmomenten, beoordelingen en notities.'),
   h('p',{},link('https://www.themoviedb.org/api-terms-of-use','Voorwaarden van TMDB'),' · ',link('https://www.themoviedb.org/privacy-policy','Privacybeleid van TMDB')),
   h('label',{class:'field'},h('span',{},'API-leestoken (API Read Access Token)'),h('input',{type:'password',name:'tmdbToken',disabled:true,autocomplete:'off','aria-describedby':'tmdb-token-hint'})),
@@ -52,7 +60,7 @@ export function renderTmdbSettings(section,ctx){
   region.value=state.region;
   region.addEventListener('change',()=>run(()=>setSyntheticRegion(ctx,region.value),'Land opgeslagen.'));
   return [
-   h('p',{},h('strong',{},'Aan op dit apparaat, met verzonnen gegevens')),
+   h('p',{tabindex:'-1'},h('strong',{},'Aan op dit apparaat, met verzonnen gegevens')),
    hint('Open een film of serie in de Bibliotheek en kies Opzoeken bij TMDB. Er gaat niets naar TMDB.'),
    h('label',{class:'field'},h('span',{},'Land voor streamingaanbod'),region),
    button('Verbinding testen',()=>run(async()=>{
