@@ -29,8 +29,12 @@
 /* 44 px to touch, a smaller ring to see. */
 .tick {position:absolute;top:0;right:0;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer;}
 .tick svg {box-sizing:border-box;width:34px;height:34px;padding:5px;border:2px solid #fff;border-radius:50%;background:rgb(0 0 0 / .62);fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
-.tick:disabled {opacity:.5;}
-@media (hover:hover){.tick:hover svg{background:#1e7a47;}}
+/* An empty ring is not seen yet; the check appears only while it is being set. */
+.tick path {opacity:0;}
+.tick[data-busy] path {opacity:1;}
+.tick[data-busy] svg {background:#1e7a47;}
+[data-ticks-rest] .tick:not([data-busy]) {opacity:.55;}
+@media (hover:hover){.tick:hover path {opacity:.6;}}
 .tile:has(.tick) .tile-badges {right:50px;}
 
 /* Start */

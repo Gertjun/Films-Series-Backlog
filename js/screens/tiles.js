@@ -4,7 +4,7 @@ import {STATUS_LABELS,releaseYear} from '../domain/films.js';
 import {executeSeriesAction,localDay} from '../domain/series.js';
 import {cover} from './cover.js';
 
-const UNDO_MS=10000;
+const UNDO_MS=10000,REST_MS=800;
 export const iconButton=(label,paths,onClick,attributes={})=>h('button',{type:'button',class:'icon-btn',title:label,'aria-label':label,onClick,...attributes},icon(paths,''));
 export const episodeCode=e=>'S'+(e.seasonNumber??e.season)+' A'+(e.number??e.episode);
 
@@ -32,6 +32,16 @@ export function upNext(index,t){
  const episode=index.episodes(t.id).find(e=>e.id===progress.nextEpisodeId)??null;
  return {progress,episode,text:episode?episodeCode(episode):progress.upToDate?'Helemaal bij':progress.knownAired?'Geen volgende bekend':'Nog geen afleveringen'};
 }
+// After a tick the next episode takes the same place, or another series does. So
+// a double tap or a held key must not count again: every press within REST_MS of
+// the previous one is ignored, and starts the rest anew.
+let saving=false,restUntil=0;
+function rest(root){
+ const running=performance.now()<restUntil;restUntil=performance.now()+REST_MS;root.dataset.ticksRest='';
+ if(running)return;
+ const check=()=>{const left=restUntil-performance.now();if(left>0)setTimeout(check,left+1);else delete root.dataset.ticksRest;};
+ setTimeout(check,REST_MS+1);
+}
 /** Round button that records the next episode as watched today, with undo. */
 export function tick(root,ctx,t,{episode},data=ctx.data){
  const cycles=data.watchCycles.filter(c=>c.titleId===t.id),active=cycles.find(c=>c.status==='active');
@@ -39,17 +49,17 @@ export function tick(root,ctx,t,{episode},data=ctx.data){
  if(!episode||t.removedAt!==null||(cycles.length&&!active))return null;
  const name=episodeCode(episode)+' van '+t.title;
  const el=h('button',{type:'button',class:'tick',dataset:{tick:t.id},title:'Gezien','aria-label':name+' vandaag gezien',onClick:async()=>{
-  if(el.disabled)return;el.disabled=true;
+  if(saving||performance.now()<restUntil){rest(root);return;}
+  saving=true;el.dataset.busy='';
   try{
    const {watchIds}=await executeSeriesAction(ctx,{type:'logEpisodes',titleId:t.id,cycleId:active?.id??null,episodeIds:[episode.id],day:localDay(),useRuntime:true,serviceId:null});
    focusTitle(root,t.id);
    offerUndo(root,name+' staat op gezien.',async()=>{
-    await executeSeriesAction(ctx,{type:'voidEpisodeWatch',recordId:watchIds[0]});
-    // Ticking puts the series on "Bezig"; undoing puts the old status back.
-    if(t.status!=='inProgress'&&ctx.data.mediaTitles.find(x=>x.id===t.id)?.status==='inProgress')await executeSeriesAction(ctx,{type:'setSeriesStatus',titleId:t.id,status:t.status});
+    await executeSeriesAction(ctx,{type:'undoEpisodeWatch',recordId:watchIds[0],previousStatus:t.status});
     focusTitle(root,t.id);
    },ctx);
-  }catch(error){el.disabled=false;ctx.toast(error.message,'error');}
+  }catch(error){delete el.dataset.busy;ctx.toast(error.message,'error');}
+  finally{saving=false;rest(root);}
  }},icon(['m6 12.5 4 4 8-9'],''));
  return el;
 }
