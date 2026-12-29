@@ -1,5 +1,7 @@
 # Voortgang
 
+29 december 2026 · [Films 0.45.1 en Core v1.13.0](../phase-8/core-1130.md): minder herhaalde controles bij het synchroniseren en de wachtwoordreparatie uit v1.12.3. WP8.3 blijft open. Niet gepubliceerd; samenvoegen en ingebruikname vragen elk een akkoord.
+
 28 december 2026 · Kandidaat 0.44.0 bouwt de [echte TMDB-koppeling](../phase-5.md), alleen in het werkgeheugen. Samenvoegen en ingebruikname vragen elk een akkoord.
 
 28 december 2026 · Kandidaat 0.42.0 voegt de [TMDB-schermen met verzonnen gegevens](../phase-5.md) toe, zonder verbinding met TMDB. Niet gepubliceerd; de D17-poorten blijven gesloten.

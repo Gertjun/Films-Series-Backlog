@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.1 – ontwikkelkandidaat (niet gepubliceerd)
+
+- [Core v1.13.0](docs/phase-8/core-1130.md). Synchroniseren van een grote bibliotheek vraagt minder rekenwerk, omdat Core goedgekeurde gegevens niet steeds opnieuw controleert.
+- Hersteld in Core: een wachtwoordwijziging tijdens of na een haperende opslag kon nieuwe gegevens met oude overschrijven.
+- Geen wijziging van datamodel, kluisformaat of verbindingsregels.
+
 ## 0.45.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De pagina van een film of serie begint met een staande omslag, de titel en één duidelijke knop. Status, cijfer, notitie en kijkmomenten staan ingeklapt op één regel met hun huidige waarde. Prioriteit, collecties, gegevens, TMDB en verwijderen staan achter de knop met drie puntjes.
