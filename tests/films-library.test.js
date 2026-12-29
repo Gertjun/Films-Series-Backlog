@@ -167,3 +167,12 @@ test('D15 creation from a legacy empty foundation also records a valid empty bas
  const result=applyFilmAction(legacy,{type:'createCollection',name:'Foundation group'},{now:at});
  assert.ok(validateVaultPayload(result.data));assert.equal(result.data.historyCheckpoints.length,1);assert.equal(result.data.collections.length,1);
 });
+test('undoing a film just marked as seen takes back the viewing and the status in one step',()=>{
+ const run=(x,a,at)=>applyFilmAction(x,a,{now:Date.parse('2026-12-01T10:00:00.000Z')+at});
+ const added=run(initialData(),{type:'addMovie',title:'Synthetic'},1),titleId=added.entityId,log=run(added.data,{type:'logMovieWatch',titleId,day:'2026-01-02',timeZone:'Europe/Amsterdam'},2);
+ const status=x=>x.mediaTitles[0].status,undo={type:'undoMovieWatch',recordId:log.entityId,previousStatus:'backlog'};assert.equal(status(log.data),'watched');
+ const back=run(log.data,undo,3).data;assert.ok(validateVaultPayload(back));assert.equal(status(back),'backlog');assert.equal(back.watchRecords[0].voided,true);
+ for(const e of log.data.events)assert.deepEqual(back.events.find(x=>x.id===e.id),e);
+ const paused=run(log.data,{type:'setMovieStatus',titleId,status:'paused'},3).data;assert.equal(status(run(paused,undo,4).data),'paused');
+ const before=structuredClone(log.data);assert.throws(()=>run(log.data,{...undo,previousStatus:'unknown'},3));assert.deepEqual(log.data,before);
+});

@@ -1,6 +1,6 @@
 // The covers and the screens Start, Films and Series in the IndexedDB shell.
 import assert from 'node:assert/strict';
-import {fixture,create,go,lock,unlock,addFilm,closeDetail,openPanel} from './browser-fixture.mjs';
+import {fixture,create,go,lock,unlock,addFilm,closeDetail,openDetail,openPanel} from './browser-fixture.mjs';
 const site=await fixture();let failed=0;
 const width=page=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
 async function open(viewport={width:390,height:844}){
@@ -80,6 +80,49 @@ const probes={
   for(let i=0;i<30;i++){await page.keyboard.down('Enter');await page.waitForTimeout(i?30:500);}
   await page.keyboard.up('Enter');await rested(page);assert.equal((await watches(page)).length,4);await close();
  },
+ async 'pagina van een film: gezien, ongedaan maken, favoriet en regels die open blijven'(){
+  const {page,close}=await open();await seed(page);await go(page,'library');await page.locator('.film-row').filter({hasText:'Zoutgrens'}).click();
+  const film=()=>page.evaluate(()=>{const {status,favorite,notes}=globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens');return {status,favorite,notes};});
+  const poster=await page.locator('.detail-cover').boundingBox();assert.ok(Math.abs(poster.height/poster.width-1.5)<.02);
+  // Little text at first: rare actions and every form are out of sight.
+  assert.equal(await page.locator('#film-detail :is(input,select,textarea):visible').count(),0);assert.equal(await page.getByRole('button',{name:'Film verwijderen'}).isVisible(),false);
+  await page.locator('.detail-main').focus();await page.keyboard.press('Enter');await settled(page,1,0);
+  await page.getByText('Zoutgrens staat op gezien.').waitFor();assert.equal((await film()).status,'watched');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Nog een keer gezien');
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,1,1);await page.getByRole('button',{name:'Gezien',exact:true}).waitFor();assert.equal((await film()).status,'backlog');
+  await page.getByRole('button',{name:'Favoriet'}).click();await page.locator('.detail-star[aria-pressed=true]').waitFor();assert.deepEqual(await film(),{status:'backlog',favorite:true,notes:''});
+  // An open line stays open after saving, on this title only.
+  await page.locator('[data-row=rating] > summary').click();await page.locator('#film-rating [name=score]').selectOption('7.5');await page.locator('#film-rating [type=submit]').click();
+  await page.locator('[data-row=rating] .detail-value').filter({hasText:'7,5'}).waitFor();assert.ok(await page.locator('#film-rating').isVisible());
+  await page.getByRole('button',{name:'Meer',exact:true}).click();await page.getByRole('button',{name:'Film verwijderen'}).waitFor();assert.equal(await page.getByRole('button',{name:'Meer',exact:true}).getAttribute('aria-expanded'),'true');
+  await closeDetail(page);await page.locator('.film-row').filter({hasText:'Ruis'}).click();assert.equal(await page.locator('#detail-more').isVisible(),false);assert.equal(await page.locator('[data-row][open]').count(),0);
+  await close();
+ },
+ async 'pagina van een serie: seizoen openen, afvinken op de eigen plek en de rest in één keer'(){
+  const {page,close}=await open();const {series}=await seed(page);await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();
+  const season=page.locator('.season'),ticks=season.locator('.tick');
+  assert.equal(await season.locator('.episode:visible').count(),0);assert.match(await season.locator('summary').textContent(),/0 van 3/);
+  await season.locator('summary').click();assert.equal(await ticks.count(),3);await ticks.last().scrollIntoViewIfNeeded();
+  // Two different episodes tapped quickly both count: neither has moved.
+  const spots=[];for(const el of await ticks.all())spots.push(await el.boundingBox());
+  const tap=b=>page.mouse.click(b.x+b.width/2,b.y+b.height/2);
+  await tap(spots[0]);await settled(page,1,0);await tap(spots[0]);await tap(spots[1]);await settled(page,2,0);
+  assert.equal(await season.locator('.episode .tick-done').count(),2);assert.match(await season.locator('summary').textContent(),/2 van 3/);
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,2,1);assert.equal(await ticks.count(),2);
+  // Today for one episode; no invented date for the rest of a season.
+  await season.getByRole('button',{name:'Alle 2 resterende gezien'}).click();await settled(page,4,1);
+  assert.deepEqual((await watches(page)).filter(w=>!w[4]).map(w=>[w[1],w[3]]).sort(),[['day','estimate'],['unknown','estimate'],['unknown','estimate']]);
+  assert.equal(await season.locator('.episode .tick').count(),0);assert.match(await page.locator('#series-progress').textContent(),/3 van 3/);await close();
+ },
+ async 'toets: herhalen telt nooit mee, ook niet na ongedaan maken'(){
+  const {page,close}=await open();const {series}=await seed(page);await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();
+  const hold=async()=>{await page.keyboard.down('Enter');await page.waitForTimeout(1100);for(let i=0;i<12;i++){await page.keyboard.down('Enter');await page.waitForTimeout(30);}await page.keyboard.up('Enter');};
+  await page.locator('.detail-next .tick').focus();await hold();assert.equal((await watches(page)).length,1);await rested(page);
+  await page.getByRole('button',{name:'Ongedaan maken'}).focus();await hold();await settled(page,1,1);await rested(page);
+  await page.locator('.detail-next .tick').click();await settled(page,2,1);await rested(page);
+  await page.getByRole('button',{name:'Ongedaan maken'}).focus();await page.keyboard.press('Enter');await settled(page,2,2);await page.keyboard.press('Enter');await page.waitForTimeout(200);
+  assert.equal((await watches(page)).length,2);await close();
+ },
  async 'Start: verder kijken, zoeken en doorgaan naar de juiste lijst'(){
   const {page,close}=await open();await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();await seed(page);
   assert.deepEqual(await page.locator('.cover-strip strong').allTextContents(),['Ruis','Zeven winters']);
@@ -102,6 +145,10 @@ const probes={
   await page.getByRole('button',{name:'Series met een conflict bekijken'}).click();
   assert.deepEqual(await names(page),['Havenstad Negen']);await page.locator('.tile-badge-alert').waitFor();assert.equal(await page.locator('.tick').count(),0);
   await page.locator('[data-view=list]').first().click();assert.ok((await names(page)).includes('Havenstad Negen'));
+  // The page of the title says so first and records nothing until it is solved.
+  await page.locator('.film-row').filter({hasText:'Havenstad Negen'}).click();await page.locator('#film-detail [role=alert]').filter({hasText:'Los dit eerst op'}).waitFor();
+  assert.equal(await page.locator('#film-detail :is(.tick,.detail-main,form)').count(),0);
+  await page.getByRole('button',{name:'Kies Gepauzeerd'}).click();await page.locator('#film-detail .detail-next .tick').waitFor();assert.equal(await page.locator('#film-detail .notice').count(),0);
   await close();
  },
  async 'omslag gelijk na herstart, zes breedtes en alle thema’s'(){
@@ -111,6 +158,7 @@ const probes={
   for(const [w,h] of [[320,640],[390,844],[640,400],[768,1024],[1024,768],[1280,800]]){
    await page.setViewportSize({width:w,height:h});
    for(const screen of ['overview','library','series','history']){await go(page,screen);assert.equal(await width(page),0,screen+' '+w);}
+   for(const screen of ['library','series']){await go(page,screen);await page.locator('.film-row').first().click();await openDetail(page);assert.equal(await width(page),0,'detail '+screen+' '+w);await closeDetail(page);}
   }
   // Wide screens keep the covers beside the open title.
   await go(page,'library');await page.locator('.film-row').first().click();assert.ok(await page.locator('.library-browse').isVisible());assert.equal(await width(page),0);

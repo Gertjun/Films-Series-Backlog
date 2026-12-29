@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {APP} from '../js/config.js';
 import {TMDB_NOTICE} from '../js/provider/tmdb-normalization.js';
 import {TOKEN,REFUSED,answer} from './tmdb-fixtures.mjs';
-import {fixture,form,data,unlock,create,go,lock,status,addFilm,password,openPanel,openTools,closeDetail} from './browser-fixture.mjs';
+import {fixture,form,data,unlock,create,go,lock,status,addFilm,password,openPanel,openTools,openDetail as openLines,closeDetail} from './browser-fixture.mjs';
 const oldRoot=process.env.FILMS_0412_ROOT;assert.ok(oldRoot,'Archive version 0.41.2.');
 const shots=process.env.FILMS_SCREENSHOT_DIR,FILM='Voorbeeldfilm Aurora';
 const site=await fixture();
@@ -37,7 +37,7 @@ async function enable(page){
 async function openTitle(page,title=FILM,kind='film'){
  await go(page,kind==='series'?'series':'library');
  await closeDetail(page);
- await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();
+ await page.locator('[data-'+kind+'-id]').filter({hasText:title}).first().click();await openLines(page);
  await block(page).locator('summary').first().click();
 }
 async function search(page,query,year=''){
@@ -215,7 +215,7 @@ const probes={
   await settings(page).locator('[name=tmdbRegion]').focus();await settings(page).locator('[name=tmdbRegion]').selectOption('BE');await settings(page).getByText('Land opgeslagen.').waitFor();assert.equal(await active(),'tmdbRegion');
   await press('Uitschakelen en token wissen',/Uitgeschakeld/);assert.equal(await active(),'Uit op dit apparaat');
   await enable(page);await shot('instellingen-aan');
-  await go(page,'library');await page.locator('[data-film-id]').first().click();
+  await go(page,'library');await page.locator('[data-film-id]').first().click();await openLines(page);
   // From here with the keyboard alone.
   await block(page).locator('summary').first().focus();await page.keyboard.press('Enter');await block(page).locator('[name=tmdbQuery]').waitFor();
   await page.keyboard.press('Tab');await page.keyboard.press('Tab');await page.keyboard.press('Tab');await page.keyboard.press('Enter');
