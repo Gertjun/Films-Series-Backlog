@@ -26,7 +26,7 @@ test('strict app identity and empty foundation',()=>{
 test('app identity, manifest and worker are aligned',async()=>{
   assert.equal(APP.storagePrefix,APP_ID);
   assert.equal(APP.defaultDataPath,APP_ID+'/vault.json');
-  assert.equal(APP.coreVersion,'1.12.2');
+  assert.equal(APP.coreVersion,'1.13.0');
   assert.equal(APP.restoreMode,'merge');
   assert.equal(APP.validatePayload,validateVaultPayload);
   assert.equal(APP.reconcilePayload,reconcilePayload);

@@ -1,5 +1,7 @@
 # Fase 8 – UX en optimalisatie
 
+29 december 2026 · [Films 0.44.1 en Core v1.13.0](phase-8/core-1130.md): minder herhaalde controles bij het synchroniseren en de wachtwoordreparatie uit v1.12.3. WP8.3 blijft open. Niet gepubliceerd; samenvoegen en ingebruikname vragen elk een akkoord.
+
 28 december 2026 · [Films 0.41.2 en Core v1.12.2](phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en bij appinstellingen. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.
 
 Fase 7 formeel geaccepteerd op 68fb2d9e5a5a83b1d5f4ab8625cd129caf0ab429, [CI #41](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47350504810), 219/219 Node en beide Chromiumstappen. Fase 8 parallel geautoriseerd. Fase 5 blijft formeel open, TMDB-licentiepoort gesloten; geen wijziging veiligheid/historie/acceptatie. Core 1.10.0 immutable pin. Fase 9 niet gestart.

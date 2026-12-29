@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.44.1 – ontwikkelkandidaat (niet gepubliceerd)
+
+- [Core v1.13.0](docs/phase-8/core-1130.md). Synchroniseren van een grote bibliotheek vraagt minder rekenwerk, omdat Core goedgekeurde gegevens niet steeds opnieuw controleert.
+- Hersteld in Core: een wachtwoordwijziging tijdens of na een haperende opslag kon nieuwe gegevens met oude overschrijven.
+- Geen wijziging van datamodel, kluisformaat of verbindingsregels.
+
 ## 0.44.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Nieuw: echte koppeling met TMDB, met een eigen API-leestoken. De app bewaart het token pas nadat TMDB het heeft geaccepteerd, versleuteld en alleen op dit apparaat.
