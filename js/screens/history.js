@@ -36,7 +36,8 @@ const unavailable=()=>card('Geschiedenis niet beschikbaar',h('p',{role:'alert'},
 const monthName=month=>{const name=new Date(month+'-01T12:00:00Z').toLocaleDateString('nl-NL',{month:'long',timeZone:'UTC'});return name[0].toUpperCase()+name.slice(1);};
 const shortDay=day=>new Date(day+'T12:00:00Z').toLocaleDateString('nl-NL',{day:'numeric',month:'short',timeZone:'UTC'});
 const amount=(n,one,many)=>n.toLocaleString('nl-NL')+' '+(n===1?one:many);
-const time=minutes=>minutes<60?minutes+' min':Math.round(minutes/60).toLocaleString('nl-NL')+' uur';
+const hours=minutes=>minutes<60?minutes+' min':Math.round(minutes/60).toLocaleString('nl-NL')+' uur';
+const exact=minutes=>[minutes>=60?Math.floor(minutes/60).toLocaleString('nl-NL')+' uur':null,minutes%60||minutes<60?minutes%60+' min':null].filter(Boolean).join(' ');
 // A disputed record is shown but never counted; a withdrawn one is left out.
 const counted=rows=>rows.filter(r=>!r.conflict);
 function countText(rows){
@@ -48,29 +49,29 @@ function yearCard(year,rows){
  const actual=sum('actual'),estimate=sum('estimate'),unknown=own.filter(r=>r.durationSource==='unknown').length,known=own.length-unknown;
  const part=(name,minutes)=>{const el=h('span',{class:name});el.style.width=100*minutes/(actual+estimate)+'%';return el;};
  return h('section',{class:'card card-pad lookback-year',id:'lookback-summary'},
-  h('h2',{},own.length?known?time(actual+estimate)+' gekeken':'Kijktijd onbekend':'Nog niets gezien in '+year),
+  h('h2',{},own.length?known?hours(actual+estimate)+' gekeken':'Kijktijd onbekend':'Nog niets gezien in '+year),
   rows.length?h('p',{class:'hint'},countText(rows)):null,
   known?h('div',{class:'analysis-bar-track','aria-hidden':'true'},h('div',{class:'analysis-bar-segments'},part('analysis-actual',actual),part('analysis-estimate',estimate))):null,
-  known?h('p',{class:'hint lookback-legend'},h('span',{},time(actual)+' werkelijk'),h('span',{},time(estimate)+' geschat')):null,
+  known?h('p',{class:'hint lookback-legend'},h('span',{},exact(actual)+' werkelijk'),h('span',{},exact(estimate)+' geschat')):null,
   unknown?h('p',{class:'hint'},amount(unknown,'kijkmoment','kijkmomenten')+' zonder bekende duur, niet meegeteld in de tijd'):null);
 }
 // One line per title: its picture, how much was seen, and the last day.
-function titleRows(rows,open){
+function titleRows(key,rows,state,open){
  const groups=new Map();
  for(const r of rows){if(!groups.has(r.titleId))groups.set(r.titleId,[]);groups.get(r.titleId).push(r);}
- const all=[...groups.values()],host=h('div',{class:'lookback-titles'});let limit=pageSize;
+ const all=[...groups.values()],host=h('div',{class:'lookback-titles'});let limit=state.limits.get(key)??pageSize;
  function render(){
   host.replaceChildren(...all.slice(0,limit).map(own=>h('button',{type:'button',class:'lookback-title',dataset:{lookbackTitle:own[0].titleId},onClick:()=>open(own[0].titleId)},
    cover(own[0].titleId),h('span',{class:'tile-text'},h('strong',{},own[0].title),h('span',{class:'tile-sub'},countText(own)+(own[0].removed?' · Verwijderd':''))),
    own[0].day?h('span',{class:'hint'},shortDay(own[0].day)):null)),
-   ...(limit<all.length?[h('button',{type:'button',class:'btn btn-ghost',onClick:()=>{limit+=pageSize;render();}},'Meer titels')]:[]));
+   ...(limit<all.length?[h('button',{type:'button',class:'btn btn-ghost',onClick:()=>{const first=limit;limit+=pageSize;state.limits.set(key,limit);render();host.children[first].focus();}},'Meer titels')]:[]));
  }
  render();return host;
 }
 function part(key,label,rows,state,open,note){
  const el=h('details',{class:'detail-row',dataset:{part:key}},h('summary',{},h('h3',{},label),h('span',{class:'detail-value'},countText(rows))));
  // Filled when it opens, so a long history costs nothing until it is asked for.
- const fill=()=>{if(el.open&&el.childElementCount===1)el.append(h('div',{class:'stack'},note?h('p',{class:'hint'},note):null,titleRows(rows,open)));};
+ const fill=()=>{if(el.open&&el.childElementCount===1)el.append(h('div',{class:'stack'},note?h('p',{class:'hint'},note):null,titleRows(key,rows,state,open)));};
  el.open=state.open.has(key);fill();
  el.addEventListener('toggle',()=>{fill();if(el.open)state.open.add(key);else state.open.delete(key);});
  return el;
@@ -80,15 +81,18 @@ export function renderMonths(data,open,state,show){
  let history;try{history=historyList(data,{zone});}catch{history=null;}
  const links=h('div',{class:'plain-list'},[['history','Alle kijkmomenten'],['analysis','Alle cijfers']].map(([id,label])=>h('button',{type:'button',class:'plain-row',dataset:{lookback:id},onClick:()=>show(id)},h('span',{},label),h('span',{'aria-hidden':'true'},'›'))));
  if(!history)return [unavailable(),links];
- const seen=rows=>rows.filter(r=>!r.voided),dated=seen(history.dated),undated=seen(history.undated),otherZone=seen(history.otherZone);
- const now=analysisDay(Date.now(),zone).slice(0,4),years=[...new Set([now,...dated.map(r=>r.day.slice(0,4))])].sort().reverse();
- if(!dated.length&&!undated.length&&!otherZone.length)return [card(null,emptyState('Nog geen kijkgeschiedenis','Vink een film of aflevering af, dan zie je hier wat je hebt gezien.')),links];
+ const seen=rows=>rows.filter(r=>!r.voided),today=analysisDay(Date.now(),zone),known=seen(history.dated),undated=seen(history.undated),otherZone=seen(history.otherZone);
+ // The same limit as the figures: a day that has yet to come counts nowhere.
+ const dated=known.filter(r=>r.day<=today),future=known.filter(r=>r.day>today);
+ const now=today.slice(0,4),years=[...new Set([now,...dated.map(r=>r.day.slice(0,4))])].sort().reverse();
+ if(!known.length&&!undated.length&&!otherZone.length)return [card(null,emptyState('Nog geen kijkgeschiedenis','Vink een film of aflevering af, dan zie je hier wat je hebt gezien.')),links];
  if(!years.includes(state.year))state.year=years.find(y=>dated.some(r=>r.day.startsWith(y)))??now;
  const rows=dated.filter(r=>r.day.startsWith(state.year)),months=[...new Set(rows.map(r=>r.day.slice(0,7)))];
- if(state.opened!==state.year){state.opened=state.year;state.open=new Set(months.slice(0,1));}
+ if(state.opened!==state.year){state.opened=state.year;state.open=new Set(months.slice(0,1));state.limits=new Map();}
  const select=h('select',{id:'lookback-year','aria-label':'Jaar',onChange:()=>{state.year=select.value;show('months','#lookback-year');}},years.map(y=>h('option',{value:y},y)));select.value=state.year;
  return [h('div',{class:'lookback-bar'},h('span',{class:'lookback-pick'},select)),yearCard(state.year,rows),
   h('div',{class:'detail-rows'},months.map(m=>part(m,monthName(m),rows.filter(r=>r.day.startsWith(m)),state,open)),
+   future.length?part('future','In de toekomst',future,state,open,'Deze kijkdag moet nog komen en telt niet mee. Klopt de datum niet, corrigeer die dan op de pagina van de titel.'):null,
    undated.length?part('undated','Zonder datum',undated,state,open,'Van deze kijkmomenten is de dag niet bekend. Ze tellen bij geen enkel jaar mee.'):null,
    otherZone.length?part('otherZone','Andere tijdzone',otherZone,state,open,'De dag is in een andere tijdzone vastgelegd en wordt niet omgerekend. Ze tellen bij geen enkel jaar mee.'):null),links];
 }

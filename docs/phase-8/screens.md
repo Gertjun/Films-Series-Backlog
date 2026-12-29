@@ -33,10 +33,11 @@ Uitvoering van D23, stap 1. De beelden zijn schermafdrukken van de app op 390 ×
 |---|---|
 | ![Terugblik](screens/0460-terugblik.png) | ![Alle cijfers](screens/0460-cijfers.png) |
 
-- **Jaar:** de tijd is de som van werkelijke en geschatte minuten, afgerond op hele uren. Kijkmomenten zonder bekende duur tellen wel als film of aflevering, niet in de tijd; hun aantal staat erbij.
+- **Jaar:** de tijd is de som van werkelijke en geschatte minuten, afgerond op hele uren; de twee delen staan er in uren en minuten bij. Kijkmomenten zonder bekende duur tellen wel als film of aflevering, niet in de tijd; hun aantal staat erbij.
 - **Telling:** gelijk aan Alle cijfers. Ingetrokken kijkmomenten staan alleen bij Alle kijkmomenten. Betwiste tellen niet mee en worden zo genoemd.
+- **Toekomst:** een kijkdag na vandaag (Europe/Amsterdam) telt nergens mee, net als bij Alle cijfers, en staat op een eigen regel. De datumvelden laten geen toekomstige dag toe; oudere of geïmporteerde kijkmomenten kunnen die wel hebben.
 - **Maanden:** de inhoud wordt pas opgebouwd als een maand opengaat. Een titel opent zijn eigen pagina.
-- **Toestand:** het gekozen jaar en de open maanden gelden tot je een ander scherm kiest. Er wordt niets bewaard.
+- **Toestand:** het gekozen jaar en de open maanden blijven staan als je een titel opent en terugkomt. Er wordt niets bewaard; na opnieuw laden begint Terugblik bij het nieuwste jaar.
 
 ## Nog open
 

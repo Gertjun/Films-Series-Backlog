@@ -4,8 +4,9 @@
 
 - Terugblik begint met het jaar in één oogopslag: hoeveel uur je keek, het aantal films en afleveringen, en welk deel van de tijd werkelijk of geschat is.
 - Daaronder staan de maanden, met per titel een omslag, het aantal afleveringen en de laatste kijkdag. Alleen de nieuwste maand staat open.
-- Kijkmomenten zonder datum of met een dag in een andere tijdzone hebben een eigen regel en tellen bij geen enkel jaar mee. Betwiste kijkmomenten zijn zichtbaar, maar tellen niet mee.
+- Kijkmomenten zonder datum, met een dag in de toekomst of met een dag in een andere tijdzone hebben een eigen regel en tellen bij geen enkel jaar mee. Betwiste kijkmomenten zijn zichtbaar, maar tellen niet mee.
 - Alle kijkmomenten en Alle cijfers staan een stap verder. Bij Alle cijfers zijn de tabellen ingeklapt; het gekozen jaar gaat mee.
+- Een nieuwe of gecorrigeerde kijkdatum kan niet meer in de toekomst liggen.
 - Hersteld: de melding dat een veld intussen is gewijzigd, blijft nu staan tot je opslaat.
 - Geen wijziging van datamodel, Core of verbindingsregels.
 

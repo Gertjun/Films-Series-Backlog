@@ -38,8 +38,10 @@ function dataTools(ctx) {
   details.addEventListener('toggle',()=>{toolsOpen=details.open;});
   return details;
 }
+// The year and its open months wait for the way back from a title.
+function leaveLookback() { if (lookback) lookback.part = 'months'; }
 function renderLookback(root,ctx,openTitle) {
-  lookback ??= {part:'months',year:null,open:new Set()};
+  lookback ??= {part:'months',year:null,open:new Set(),limits:new Map()};
   const show = (part,focus) => {
     const from = lookback.part; lookback.part = part;
     const kept = captureLibraryState(root); renderLookback(root,ctx,openTitle); if (kept) root.append(kept);
@@ -71,9 +73,9 @@ export const app = {
   renderSettings(page,section,ctx) { if (page === 'tmdb') renderTmdbSettings(section,ctx); },
   render(root,coreContext) {
     const ctx = ordered(coreContext);
-    if(ctx.screen==='library'||ctx.screen==='series'){lookback=null;renderLibrary(root,ctx,ctx.screen==='series'?'series':'movie');attachPosters(root,coreContext);return;}
+    if(ctx.screen==='library'||ctx.screen==='series'){leaveLookback();renderLibrary(root,ctx,ctx.screen==='series'?'series':'movie');attachPosters(root,coreContext);return;}
     const libraryState=captureLibraryState(root);
-    if(ctx.screen!=='history')lookback=null;
+    if(ctx.screen!=='history')leaveLookback();
     const goLibrary=(type,change)=>{prepareLibrary(root,type,change);ctx.go(type==='series'?'series':'library');};
     const openTitle=id=>{
       const title=ctx.getExternalRequestSignal().aborted?null:ctx.data.mediaTitles.find(t=>t.id===id);
