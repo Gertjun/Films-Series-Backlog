@@ -27,6 +27,17 @@ Uitvoering van D23, stap 1. De beelden zijn schermafdrukken van de app op 390 ×
 - **Seizoenen:** afleveringen blijven na een tik op hun plek, dus twee verschillende afleveringen snel na elkaar tellen beide; een tik tijdens het opslaan volgt daarna vanzelf. Een seizoen in één keer vraagt bevestiging, neemt alleen verschenen afleveringen en die zonder bekende verschijningsdatum, en laat de kijkdatum onbekend.
 - **Conflict:** de melding staat boven de knoppen. Tot het is opgelost, is er niets af te vinken of te wijzigen.
 
-## Nog niet in deze stap
+## Terugblik (0.46.0)
 
-Terugblik heeft nog de oude indeling en volgt als eigen stap. Bediening op een echte iPhone, iPad en Windows is niet getest.
+| Jaar en maanden | Alle cijfers |
+|---|---|
+| ![Terugblik](screens/0460-terugblik.png) | ![Alle cijfers](screens/0460-cijfers.png) |
+
+- **Jaar:** de tijd is de som van werkelijke en geschatte minuten, afgerond op hele uren. Kijkmomenten zonder bekende duur tellen wel als film of aflevering, niet in de tijd; hun aantal staat erbij.
+- **Telling:** gelijk aan Alle cijfers. Ingetrokken kijkmomenten staan alleen bij Alle kijkmomenten. Betwiste tellen niet mee en worden zo genoemd.
+- **Maanden:** de inhoud wordt pas opgebouwd als een maand opengaat. Een titel opent zijn eigen pagina.
+- **Toestand:** het gekozen jaar en de open maanden gelden tot je een ander scherm kiest. Er wordt niets bewaard.
+
+## Nog open
+
+Alle drie de stappen van het ontwerp zijn hiermee gebouwd. Bediening op een echte iPhone, iPad en Windows is niet getest.

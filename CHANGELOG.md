@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.46.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Terugblik begint met het jaar in één oogopslag: hoeveel uur je keek, het aantal films en afleveringen, en welk deel van de tijd werkelijk of geschat is.
+- Daaronder staan de maanden, met per titel een omslag, het aantal afleveringen en de laatste kijkdag. Alleen de nieuwste maand staat open.
+- Kijkmomenten zonder datum of met een dag in een andere tijdzone hebben een eigen regel en tellen bij geen enkel jaar mee. Betwiste kijkmomenten zijn zichtbaar, maar tellen niet mee.
+- Alle kijkmomenten en Alle cijfers staan een stap verder. Bij Alle cijfers zijn de tabellen ingeklapt; het gekozen jaar gaat mee.
+- Hersteld: de melding dat een veld intussen is gewijzigd, blijft nu staan tot je opslaat.
+- Geen wijziging van datamodel, Core of verbindingsregels.
+
 ## 0.45.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - De pagina van een film of serie begint met een staande omslag, de titel en één duidelijke knop. Status, cijfer, notitie en kijkmomenten staan ingeklapt op één regel met hun huidige waarde. Prioriteit, collecties, gegevens, TMDB en verwijderen staan achter de knop met drie puntjes.

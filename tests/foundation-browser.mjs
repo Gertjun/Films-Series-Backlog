@@ -5,8 +5,11 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { legacyStorageConfig } from './legacy-storage-config.mjs';
 import { addedTo,openDetail,openPanel,openTools } from './browser-fixture.mjs';
-// Geschiedenis and Cijfers are the two parts of the Terugblik screen.
-async function lookBack(page,part){await page.locator('.app-nav-btn[data-screen=history]').click();await page.locator('[data-lookback='+part+']').click();}
+// All records and all figures are one step below the Terugblik screen.
+async function lookBack(page,part){
+ await page.locator('.app-nav-btn[data-screen=history]').click();const back=page.locator('[data-lookback=months]');
+ if(await back.count())await back.click();await page.locator('[data-lookback='+part+']').click();
+}
 // The list opens on the unseen titles; the status filter shows all of them.
 const allTitles=(page,kind)=>page.locator('#'+kind+'-filters [name=status]').selectOption('all');
 async function openScreen(page,id,kind){await page.locator('.app-nav-btn[data-screen='+id+']').click();await openPanel(page,kind+'-add-panel');await openPanel(page,kind+'-filter-panel');}
@@ -405,8 +408,8 @@ try {
   await page.getByRole('heading',{name:'Analysis reference fixture',exact:true}).waitFor();
   assert.deepEqual(await snapshot(),beforeAnalysis);
   await lookBack(page,'history');
-  await page.getByRole('heading',{name:'Bekende kijkdatum',exact:true}).waitFor();
-  await page.getByRole('heading',{name:'Onbekende kijkdatum',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Met kijkdatum',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Zonder kijkdatum',exact:true}).waitFor();
   const historyRow=page.locator('[data-history-watch]').filter({hasText:'Analysis reference fixture'});
   assert.match(await historyRow.textContent(),/123 min werkelijk/);
   await historyRow.getByRole('button',{name:'Open titel en kijkmomenten'}).click();

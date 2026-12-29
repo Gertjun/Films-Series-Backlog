@@ -1,5 +1,7 @@
 # Films & Series Backlog
 
+29 december 2026 · Kandidaat 0.46.0 vernieuwt [Terugblik](docs/phase-8/screens.md#terugblik-0460): het jaar in één oogopslag, daaronder de maanden met omslagen. Niet gepubliceerd.
+
 28 december 2026 · Kandidaat 0.45.0 geeft de [pagina van een film of serie](docs/phase-8/screens.md#de-pagina-van-een-titel-0450) een grote omslag, één duidelijke knop en ingeklapte seizoenen. Niet gepubliceerd.
 
 28 december 2026 · Kandidaat 0.44.0 maakt met een eigen token [verbinding met TMDB](docs/phase-5.md) voor afbeeldingen en gegevens, alleen in het werkgeheugen. Niet gepubliceerd en nog niet met een echt token getest.
