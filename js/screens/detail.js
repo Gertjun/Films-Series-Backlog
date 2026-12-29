@@ -76,6 +76,8 @@ function restoreDrafts(page,drafts){
   // Another device may have changed the same field in the meantime: say so.
   if(valueOf(el)!==draft.from&&valueOf(el)!==draft.value)el.closest('.field,.check').after(hint('Dit veld is intussen gewijzigd. Opslaan vervangt de nieuwe waarde door die van jou.'));
   if(el.type==='checkbox')el.checked=draft.value;else el.value=draft.value;
+  // Keep comparing with what the user started from, so the notice stays too.
+  drawn.set(el,draft.from);
   for(let box=el.closest('details');box;box=box.parentElement.closest('details'))box.open=true;
  }
 }

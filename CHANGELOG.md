@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.46.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- Terugblik begint met het jaar in één oogopslag: hoeveel uur je keek, het aantal films en afleveringen, en welk deel van de tijd werkelijk of geschat is.
+- Daaronder staan de maanden, met per titel een omslag, het aantal afleveringen en de laatste kijkdag. Alleen de nieuwste maand staat open.
+- Kijkmomenten zonder datum, met een dag in de toekomst of met een dag in een andere tijdzone hebben een eigen regel en tellen bij geen enkel jaar mee. Betwiste kijkmomenten zijn zichtbaar, maar tellen niet mee.
+- Alle kijkmomenten en Alle cijfers staan een stap verder. Bij Alle cijfers zijn de tabellen ingeklapt; het gekozen jaar gaat mee.
+- Een nieuwe of gecorrigeerde kijkdatum kan niet meer in de toekomst liggen.
+- Hersteld: de melding dat een veld intussen is gewijzigd, blijft nu staan tot je opslaat.
+- Geen wijziging van datamodel, Core of verbindingsregels.
+
 ## 0.45.1 – ontwikkelkandidaat (niet gepubliceerd)
 
 - [Core v1.13.0](docs/phase-8/core-1130.md). Synchroniseren van een grote bibliotheek vraagt minder rekenwerk, omdat Core goedgekeurde gegevens niet steeds opnieuw controleert.

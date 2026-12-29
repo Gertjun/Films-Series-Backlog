@@ -126,6 +126,9 @@ const probes={
   // A change of the same field from elsewhere stays visible as such.
   await page.evaluate(async()=>{const {executeFilmAction}=await import('./js/domain/films.js'),t=globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens');await executeFilmAction(globalThis.appContext,{type:'editMovie',titleId:t.id,title:t.title,notes:'Van elders',favorite:t.favorite});});
   await page.locator('#film-edit').getByText('Dit veld is intussen gewijzigd').waitFor();assert.equal(await note.inputValue(),'Half getypt');
+  // The notice stays when something else is saved after it.
+  await page.getByRole('button',{name:'Favoriet'}).click();await page.locator('.detail-star[aria-pressed=false]').waitFor();
+  assert.equal(await note.inputValue(),'Half getypt');assert.equal(await page.locator('#film-edit').getByText('Dit veld is intussen gewijzigd').count(),1);
   await page.locator('#film-edit [type=submit]').click();await page.locator('[data-row=notes] .detail-value').filter({hasText:'Ingevuld'}).waitFor();
   await page.waitForFunction(()=>{try{return globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens').notes==='Half getypt';}catch{return false;}});
   assert.equal(await page.locator('#film-edit').getByText('Dit veld is intussen gewijzigd').count(),0);
@@ -159,6 +162,53 @@ const probes={
   await page.locator('.detail-next .tick').click();await settled(page,2,1);await rested(page);
   await page.getByRole('button',{name:'Ongedaan maken'}).focus();await page.keyboard.press('Enter');await settled(page,2,2);await page.keyboard.press('Enter');await page.waitForTimeout(200);
   assert.equal((await watches(page)).length,2);await close();
+ },
+ async 'Terugblik: jaar, maanden, onbekend blijft onbekend en dezelfde telling als alle cijfers'(){
+  const {page,close}=await open();await go(page,'history');await page.getByText('Nog geen kijkgeschiedenis').waitFor();const {series}=await seed(page);
+  await page.evaluate(async id=>{
+   const {applyFilmAction:F}=await import('./js/domain/films.js'),{applySeriesAction:S}=await import('./js/domain/series.js'),{merge}=await import('./js/data/foundation.js');
+   await globalThis.appContext.update(start=>{
+    delete start.__pwaSync;let d=start;const run=(f,a)=>{const x=f(d,a);d=x.data;return x.entityId;},timeZone='Europe/Amsterdam',film=t=>d.mediaTitles.find(x=>x.title===t).id;
+    run(F,{type:'logMovieWatch',titleId:film('Zoutgrens'),day:'2024-03-05',timeZone,durationMinutes:100,durationSource:'actual'});
+    run(F,{type:'logMovieWatch',titleId:film('Het orkest'),day:(new Date().getFullYear()+1)+'-02-07',timeZone,durationMinutes:100,durationSource:'actual'});
+    run(F,{type:'logMovieWatch',titleId:film('Ruis'),day:'2024-01-02',timeZone,durationMinutes:null});
+    run(F,{type:'voidMovieWatch',recordId:run(F,{type:'logMovieWatch',titleId:film('Het orkest'),day:'2024-02-02',timeZone,durationMinutes:90,durationSource:'actual'})});
+    run(F,{type:'logMovieWatch',titleId:film('Zeven winters'),day:null,durationMinutes:80,durationSource:'actual'});
+    const eps=d.episodes.filter(e=>e.titleId===id||d.seasons.find(s=>s.id===e.seasonId)?.titleId===id).map(e=>e.id);
+    run(S,{type:'logEpisodes',titleId:id,episodeIds:eps.slice(0,2),day:'2024-03-09',timeZone,useRuntime:true});
+    // The same episode logged on two devices: disputed until it is solved.
+    const log={type:'logEpisodes',titleId:id,cycleId:d.watchCycles.find(c=>c.titleId===id).id,episodeIds:[eps[2]],day:'2024-03-01',timeZone,useRuntime:true};
+    return merge(S(d,log).data,S(d,log).data);
+   });
+  },series);
+  await page.locator('#lookback-summary h2').filter({hasText:'3 uur gekeken'}).waitFor();assert.equal(await page.locator('#lookback-year').inputValue(),'2024');
+  const summary=await page.locator('#lookback-summary').textContent();assert.match(summary,/2 films · 2 afleveringen · 2 betwist, telt niet mee/);assert.match(summary,/1 uur 40 min werkelijk1 uur 30 min geschat/);assert.match(summary,/1 kijkmoment zonder bekende duur/);
+  assert.deepEqual(await page.locator('[data-part] > summary > :first-child').allTextContents(),['Maart','Januari','In de toekomst','Zonder datum']);
+  assert.deepEqual(await page.locator('[data-part][open] strong').allTextContents(),['Havenstad Negen','Zoutgrens']);
+  assert.match(await page.locator('.lookback-title').first().textContent(),/2 afleveringen · 2 betwist, telt niet mee9 mrt/);
+  await page.locator('[data-part=undated] > summary').click();await page.locator('[data-part=undated] strong').filter({hasText:'Zeven winters'}).waitFor();
+  // A day that has yet to come has no year here, counts nowhere, and stays visible.
+  assert.equal(await page.locator('#lookback-year option').first().textContent(),String(await page.evaluate(()=>new Date().getFullYear())));
+  await page.locator('[data-part=future] > summary').click();await page.locator('[data-part=future] strong').filter({hasText:'Het orkest'}).waitFor();
+  // The figures open on the same year and count the same.
+  await page.locator('[data-lookback=analysis]').click();assert.equal(await page.locator('#analysis-year').inputValue(),'2024');
+  assert.deepEqual(await page.locator('#analysis-results .media-summary-value').allTextContents(),['2','2','100 min','90 min']);assert.equal(await page.evaluate(()=>document.activeElement.dataset.lookback),'months');
+  assert.equal(await page.locator('.analysis-table:visible').count(),0);
+  await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.dataset.lookback),'analysis');assert.ok(await page.locator('[data-part=undated]').evaluate(e=>e.open));
+  // Every record, also the withdrawn and disputed ones.
+  await page.locator('[data-lookback=history]').click();assert.equal(await page.locator('[data-history-watch]').count(),9);assert.equal(await page.getByText(/^Ingetrokken/).count(),1);
+  await page.locator('[data-lookback=months]').click();const now=await page.locator('#lookback-year option').first().textContent();await page.locator('#lookback-year').selectOption(now);
+  await page.getByText('Nog niets gezien in '+now).waitFor();await page.locator('#lookback-year').selectOption('2024');
+  await page.locator('.lookback-title').filter({hasText:'Zoutgrens'}).click();await page.locator('#film-detail h2').filter({hasText:'Zoutgrens'}).waitFor();
+  assert.equal(await page.locator('#film-watch [name=day]').getAttribute('max'),await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam'}).format(new Date())));
+  await go(page,'history');assert.equal(await page.locator('#lookback-year').inputValue(),'2024');
+  await close();
+ },
+ async 'Terugblik: meer dan vijftig titels, met behoud van plek en focus'(){
+  const {page,close}=await open();await page.evaluate(async()=>{const {applyFilmAction:F}=await import('./js/domain/films.js');await globalThis.appContext.update(d=>{for(let i=0;i<55;i++){const x=F(d,{type:'addMovie',title:'Film '+i});d=F(x.data,{type:'logMovieWatch',titleId:x.entityId,day:'2024-03-05',timeZone:'Europe/Amsterdam'}).data;}return d;});});
+  await go(page,'history');assert.equal(await page.locator('.lookback-title').count(),50);await page.getByRole('button',{name:'Meer titels'}).focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.lookback-title').count(),55);assert.ok(await page.locator('.lookback-title').nth(50).evaluate(e=>e===document.activeElement));
+  await page.keyboard.press('Enter');await page.locator('#film-detail h2').waitFor();await go(page,'history');assert.equal(await page.locator('.lookback-title').count(),55);await close();
  },
  async 'Start: verder kijken, zoeken en doorgaan naar de juiste lijst'(){
   const {page,close}=await open();await page.getByText('Nog geen kijkgegevens',{exact:true}).waitFor();await seed(page);

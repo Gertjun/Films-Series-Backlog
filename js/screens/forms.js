@@ -1,7 +1,7 @@
 // Form parts shared by the lists and the page of one title.
 import {h,formValues} from '../core/dom.js';
 import {STATUS_LABELS,executeFilmAction,normalizeTitle} from '../domain/films.js';
-import {executeSeriesAction} from '../domain/series.js';
+import {executeSeriesAction,localDay} from '../domain/series.js';
 import {serviceOptions,serviceLabel} from '../domain/services.js';
 export const button=(text,fn,cls='btn')=>h('button',{type:'button',class:cls,onClick:fn},text);
 export const field=(label,control)=>h('label',{class:'field'},h('span',{},label),control);
@@ -46,7 +46,7 @@ export const watchService=(data,r)=>watchLabel(r)+' · '+serviceLabel(data,r.ser
 // Without a record this is a new viewing, which cannot choose an archived service.
 export function viewingFields(record,data){
  const r=record??{};
- return [r.datePrecision==='instant'?field('Exact kijktijdstip (UTC, ISO 8601)',h('input',{name:'instant',value:r.effectiveAt,required:true,autocomplete:'off'})):field('Kijkdatum (optioneel)',h('input',{name:'day',type:'date',value:r.datePrecision==='day'?r.effectiveAt:''})),
+ return [r.datePrecision==='instant'?field('Exact kijktijdstip (UTC, ISO 8601)',h('input',{name:'instant',value:r.effectiveAt,required:true,autocomplete:'off'})):field('Kijkdatum (optioneel)',h('input',{name:'day',type:'date',max:localDay(),value:r.datePrecision==='day'?r.effectiveAt:''})),
  field('Kijktijd in minuten (optioneel)',h('input',{name:'minutes',type:'number',min:1,max:100000,step:1,value:r.durationMinutes??''})),
  field('Soort kijktijd',select('source',[['actual','Werkelijk'],['estimate','Geschat']],r.durationSource==='estimate'?'estimate':'actual')),serviceField(data,record)];
 }
