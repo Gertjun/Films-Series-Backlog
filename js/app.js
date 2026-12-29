@@ -1,171 +1,89 @@
-// =============================================================
-//  APP-SPECIFIEKE CODE — VERVANG DIT BESTAND PER APP
-// =============================================================
-// De domeinregels staan in items.js. Dit bestand bouwt het scherm op via de Core-context.
-
 import { h } from './core/dom.js';
-import * as ui from './core/ui.js';
-import { newRecord, alive, updateById, removeById } from './core/records.js';
+import { card } from './core/ui.js';
 import { APP } from './config.js';
-import { SCHEMA, initialData, migrate, merge, getMutationTimestamp } from './items.js';
+import { renderCsvPortability } from './screens/csv-portability.js';
+import { renderPortability } from './screens/portability.js';
+import { renderHistory,renderMonths } from './screens/history.js';
+import { renderDashboard } from './screens/dashboard.js';
+import { renderAnalysis } from './screens/analysis.js';
+import { renderTmdbSettings } from './screens/tmdb-settings.js';
+import { attachPosters } from './screens/poster.js';
+import { renderLibrary,captureLibraryState,prepareLibrary } from './screens/library.js';
+import { countWrite, quietData } from './data/quiet-read.js';
+import { SCHEMA, initialData, migrate, merge, inMergeOrder, getMutationTimestamp } from './data/foundation.js';
 
-const { filterControl, emptyState, card, chartCard } = ui;
-const viewKey = `${APP.storagePrefix}:demo-detail`;
-let filter = 'all';
-let expanded = false;
-try { expanded = localStorage.getItem(viewKey) === '1'; } catch { /* opslag niet beschikbaar */ }
-
-const themes = [
-  ['', 'Systeem'], ['light', 'Licht'], ['dark', 'Donker'], ['black', 'Zwart'],
-  ['navy', 'Nachtblauw'], ['soft', 'Zacht'], ['contrast', 'Hoog contrast'],
-];
-const themeKey = `${APP.storagePrefix}:demo-theme`;
+const themes = [['','Systeem'],['light','Licht'],['dark','Donker'],['black','Zwart'],['navy','Nachtblauw'],['soft','Zacht'],['contrast','Hoog contrast']];
+const themeKey = APP.storagePrefix + ':theme';
 let theme = '';
-if (chartCard) {
-  try {
-    const saved = localStorage.getItem(themeKey);
-    if (themes.some(([id]) => id === saved)) theme = saved;
-  } catch { /* systeemvoorkeur blijft actief */ }
-  applyTheme(theme);
-}
-
-function applyTheme(value) {
-  if (value) document.documentElement.dataset.pwaTheme = value;
+try { const stored = localStorage.getItem(themeKey); if (themes.some(([id]) => id === stored)) theme = stored; } catch { /* systeemvoorkeur */ }
+function applyTheme() {
+  if (theme) document.documentElement.dataset.pwaTheme = theme;
   else delete document.documentElement.dataset.pwaTheme;
 }
-
+applyTheme();
 function themeControl() {
-  const select = h('select', { onChange: (event) => {
-    theme = event.target.value;
-    applyTheme(theme);
-    try { localStorage.setItem(themeKey, theme); } catch { /* sessiekeuze blijft geldig */ }
-  } }, themes.map(([value, name]) => h('option', { value }, name)));
+  const select = h('select', { onChange: event => {
+    theme = event.target.value; applyTheme();
+    try { localStorage.setItem(themeKey, theme); } catch { /* sessiekeuze */ }
+  } }, themes.map(([value,label]) => h('option',{value},label)));
   select.value = theme;
-  return h('label', { class: 'field' }, h('span', {}, 'Thema'), select);
+  return h('label',{class:'field'},h('span',{},'Thema'),select);
 }
 
-function drawSummary(host, total, open) {
-  const namespace = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(namespace, 'svg');
-  svg.setAttribute('viewBox', '0 0 100 48');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `${open} open, ${total - open} klaar`);
-  for (const [count, y, trend] of [[open, 13, 'open'], [total - open, 32, 'positive']]) {
-    const bar = document.createElementNS(namespace, 'rect');
-    bar.setAttribute('x', '5');
-    bar.setAttribute('y', y);
-    bar.setAttribute('height', '10');
-    bar.setAttribute('width', total ? (90 * count) / total : 0);
-    bar.setAttribute('class', `demo-bar demo-bar-${trend}`);
-    svg.append(bar);
-  }
-  host.append(svg, h('p', {}, `Open: ${open} · Klaar: ${total - open}`));
+// Open or closed, and which part: choices about the view only, never private data.
+let toolsOpen = false, lookback = null;
+function dataTools(ctx) {
+  const details = h('details',{id:'data-tools',class:'card card-pad',open:toolsOpen},h('summary',{},'Import, export en weergave'),
+    h('div',{class:'stack'},renderPortability(ctx),renderCsvPortability(ctx),card('Weergave',themeControl())));
+  details.addEventListener('toggle',()=>{toolsOpen=details.open;});
+  return details;
 }
+// The year and its open months wait for the way back from a title.
+function leaveLookback() { if (lookback) lookback.part = 'months'; }
+function renderLookback(root,ctx,openTitle) {
+  lookback ??= {part:'months',year:null,open:new Set(),limits:new Map()};
+  const show = (part,focus) => {
+    const from = lookback.part; lookback.part = part;
+    const kept = captureLibraryState(root); renderLookback(root,ctx,openTitle); if (kept) root.append(kept);
+    scrollTo(0,0);root.querySelector(focus ?? (part==='months' ? '[data-lookback='+from+']' : '[data-lookback=months]'))?.focus();
+  };
+  if (lookback.part === 'months') { root.replaceChildren(...renderMonths(ctx.data,openTitle,lookback,show)); return; }
+  if (lookback.part === 'analysis') renderAnalysis(root,ctx,lookback.year);
+  else root.replaceChildren(...renderHistory(ctx.data,openTitle));
+  root.prepend(h('div',{class:'lookback-bar'},h('button',{type:'button',class:'btn btn-ghost',dataset:{lookback:'months'},onClick:()=>show('months')},'‹ Terugblik')));
+}
+
+// The one place where screens write: whatever they do, the stored lists keep
+// the order of merge(). See inMergeOrder().
+const ordered = ctx => Object.create(ctx, { data: quietData(ctx), update: { value: mutator =>
+  countWrite(() => ctx.update(async draft => inMergeOrder((await mutator(draft)) ?? draft))) } });
 
 export const app = {
-  // Schermen in de navigatie. icon: een naam uit core/nav.js (ICONS) of een lijst SVG-paden.
   screens: [
-    { id: 'items', label: 'Lijst', icon: 'list' },
-    { id: 'summary', label: 'Overzicht', icon: 'chart' },
+    {id:'overview',label:'Start',icon:['M4 11 12 4l8 7','M6 10v10h12V10','M10 20v-6h4v6']},
+    {id:'library',label:'Films',icon:['M4 5h16v14H4z','M8 5v14','M16 5v14','M4 9.7h4','M4 14.3h4','M16 9.7h4','M16 14.3h4']},
+    {id:'series',label:'Series',icon:['M4 8h16v11H4z','m8 4 4 4 4-4']},
+    {id:'history',label:'Terugblik',icon:'history'},
   ],
-
-  // De schil weigert te bewerken/synchroniseren als gegevens een hoger schema
-  // hebben dan dit (dan draait er ergens al een nieuwere app-versie).
-  schemaVersion: SCHEMA,
-
-  initialData,
-  migrate,
-  merge,
-  getMutationTimestamp,
-
-  render(root, ctx) {
-    const all = alive(ctx.data.items);
-    const open = all.filter((i) => !i.done).length;
-    ctx.setBadge('items', open);
-
-    if (ctx.screen === 'summary') {
-      const summary = chartCard
-        ? chartCard({ title: 'Stand', render: (host) => drawSummary(host, all.length, open) }).element
-        : card('Stand', h('p', {}, `Open: ${open} · Klaar: ${all.length - open}`));
-      root.replaceChildren(summary, ...(chartCard ? [themeControl()] : []), h('div', { class: 'button-row' },
-        h('button', { class: 'btn', type: 'button', onClick: () => ctx.go('items') }, 'Naar de lijst')));
-      return;
-    }
-
-    const items = all
-      .filter((i) => filter === 'all' || (filter === 'done') === !!i.done)
-      .sort((a, b) => Number(a.done) - Number(b.done) || b.createdAt - a.createdAt);
-
-    const input = h('input', {
-      name: 'title', type: 'text', placeholder: 'Nieuw item…', autocomplete: 'off', required: true,
-    });
-
-    const form = h('form', {
-      class: 'card add-form',
-      onSubmit: async (e) => {
-        e.preventDefault();
-        const title = input.value.trim();
-        if (!title) return;
-        try {
-          await ctx.update((d) => { d.items.push(newRecord({ title, done: false })); });
-        } catch { return; } // Core toont de opslagfout en houdt het veld intact.
-        root.querySelector('input[name=title]')?.focus();
-      },
-    }, h('label', { class: 'field' }, h('span', {}, 'Nieuw item'), input), h('button', { class: 'btn btn-primary', type: 'submit' }, 'Toevoegen'));
-
-    const filters = filterControl({
-      label: 'Statusfilter',
-      options: [{ value: 'all', label: 'Alles' }, { value: 'open', label: 'Open' }, { value: 'done', label: 'Klaar' }],
-      value: filter,
-      onChange: (v) => {
-        filter = v;
-        app.render(root, ctx);
-        const controls = [...root.querySelectorAll('.filter button, .filter select')];
-        controls.find((el) => el.offsetWidth && (el.tagName === 'SELECT' || el.getAttribute('aria-pressed') === 'true'))?.focus();
-      },
-    });
-
-    const list = items.length
-      ? h('ul', { class: 'card list' }, items.map((item) => h('li', { class: `list-item${item.done ? ' is-done' : ''}` },
-        h('label', { class: 'check' },
-          h('input', {
-            type: 'checkbox',
-            checked: item.done,
-            onChange: (e) => ctx.update((d) => { updateById(d.items, item.id, { done: e.target.checked }); })
-              .catch(() => app.render(root, ctx)),
-          }),
-          h('span', {}, item.title)),
-        expanded && h('details', {}, h('summary', {}, 'Details'),
-          h('p', {}, item.done ? 'Status: klaar' : 'Status: open')),
-        h('button', {
-          class: 'icon-btn',
-          type: 'button',
-          'aria-label': `Verwijder ${item.title}`,
-          onClick: () => {
-            if (ctx.confirm(`"${item.title}" verwijderen?`)) {
-              ctx.update((d) => { removeById(d.items, item.id); })
-                .then(() => root.querySelector('input[name=title]')?.focus()).catch(() => {});
-            }
-          },
-        }, '✕'))))
-      : all.length
-        ? emptyState('Geen items met dit filter', null, h('button', { type: 'button', class: 'btn', onClick: () => {
-          filter = 'all';
-          app.render(root, ctx);
-          root.querySelector('input[name=title]')?.focus();
-        } }, 'Toon alle items'))
-        : emptyState('Nog geen items', 'Voeg een item toe om te beginnen.');
-
-    const display = h('button', {
-      id: 'demo-detail-toggle', type: 'button', class: 'btn btn-ghost',
-      'aria-pressed': String(expanded),
-      onClick: () => {
-        expanded = !expanded;
-        try { localStorage.setItem(viewKey, expanded ? '1' : '0'); } catch { /* sessiekeuze blijft geldig */ }
-        app.render(root, ctx);
-        root.querySelector('#demo-detail-toggle')?.focus();
-      },
-    }, 'Volledige weergave');
-    root.replaceChildren(form, h('div', { class: 'button-row' }, filters, display), list);
-  },
+  schemaVersion: SCHEMA, initialData, merge, getMutationTimestamp,
+  // Core runs this at every opening: a vault that still has another order is
+  // rewritten once, before a screen is shown.
+  migrate: data => inMergeOrder(migrate(data)),
+  // App-owned settings pages; index.html declares them with data-app-page.
+  renderSettings(page,section,ctx) { if (page === 'tmdb') renderTmdbSettings(section,ctx); },
+  render(root,coreContext) {
+    const ctx = ordered(coreContext);
+    if(ctx.screen==='library'||ctx.screen==='series'){leaveLookback();renderLibrary(root,ctx,ctx.screen==='series'?'series':'movie');attachPosters(root,coreContext);return;}
+    const libraryState=captureLibraryState(root);
+    if(ctx.screen!=='history')leaveLookback();
+    const goLibrary=(type,change)=>{prepareLibrary(root,type,change);ctx.go(type==='series'?'series':'library');};
+    const openTitle=id=>{
+      const title=ctx.getExternalRequestSignal().aborted?null:ctx.data.mediaTitles.find(t=>t.id===id);
+      if(title)goLibrary(title.type,{selected:id,focusDetail:true});
+    };
+    if(ctx.screen==='history')renderLookback(root,ctx,openTitle);
+    else root.replaceChildren(...renderDashboard(root,ctx,openTitle,goLibrary),dataTools(ctx));
+    if(libraryState)root.append(libraryState);
+    attachPosters(root,coreContext);
+  }
 };

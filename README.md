@@ -1,144 +1,36 @@
-# PWA-Template
+# Films & Series Backlog
 
-De [fase-3-ontwikkelstandaard](docs/ONTWIKKELSTANDAARD.md) beschrijft de demo, de bronstructuur en de tests op de officiële Core-pin.
+29 december 2026 · Kandidaat 0.46.0 vernieuwt [Terugblik](docs/phase-8/screens.md#terugblik-0460): het jaar in één oogopslag, daaronder de maanden met omslagen. Niet gepubliceerd.
 
-Officiële startbasis voor nieuwe, installeerbare Progressive Web Apps op GitHub Pages. De template levert de app-schil, een demo-app en de lokale gedeelde kernbestanden.
+29 december 2026 · [Films 0.45.1 en Core v1.13.0](docs/phase-8/core-1130.md): minder herhaalde controles bij het synchroniseren en de wachtwoordreparatie uit v1.12.3. WP8.3 blijft open. Niet gepubliceerd; samenvoegen en ingebruikname vragen elk een akkoord.
 
-## Stand
+28 december 2026 · Kandidaat 0.45.0 geeft de [pagina van een film of serie](docs/phase-8/screens.md#de-pagina-van-een-titel-0450) een grote omslag, één duidelijke knop en ingeklapte seizoenen. Niet gepubliceerd.
 
-Bijgewerkt: 3 december 2026 · gepubliceerd 1.6.0/Core 1.4.0; ontwikkelkandidaat 1.6.1/Core 1.6.0 in [PR #6](https://github.com/Gertjun/PWA-Template/pull/6). Technisch gevalideerde broncommit `0c973147a4b2a317d1387aed237563d27e9548a9`: [CI #41](https://github.com/Gertjun/PWA-Template/actions/runs/47200483395) groen (17/17 Node, demo-browser, echte upgrade/offline heropening, pin/precache en vergelijkende prestatiemeting). [Portfolio-compatibiliteit #3](https://github.com/Gertjun/PWA-Core/actions/runs/47211374216) geslaagd op dezelfde broncommit. Ondersteunde lege legacyvormen behouden, vreemde payload zonder items geweigerd; geen absolute app-identiteitsgarantie. D1 blijft van kracht. Fysieke praktijkcontrole na publicatie; geen merge, formele kandidaatacceptatie of publicatie. 
+28 december 2026 · Kandidaat 0.44.0 maakt met een eigen token [verbinding met TMDB](docs/phase-5.md) voor afbeeldingen en gegevens, alleen in het werkgeheugen. Niet gepubliceerd en nog niet met een echt token getest.
 
-## Architectuur in het kort
+28 december 2026 · Kandidaat 0.43.0 vervangt de lange lijsten door [schermen met omslagen](docs/phase-8/screens.md): Start, Films en Series. De app tekent de omslagen zelf; echte afbeeldingen van TMDB volgen in een eigen PR. Niet gepubliceerd.
 
-De gedeelde kern wordt centraal onderhouden in [PWA-Core](https://github.com/Gertjun/PWA-Core). De browser laadt de kern niet rechtstreeks uit PWA-Core: de JavaScript-modules en basis-CSS staan lokaal in de app-repository en worden vanaf de eigen GitHub Pages-origin geladen.
+28 december 2026 · Kandidaat 0.42.0 voegt de [TMDB-schermen met verzonnen gegevens](docs/phase-5.md) toe, zonder verbinding met TMDB. Niet gepubliceerd; de D17-poorten blijven gesloten.
 
-Deze ontwikkelkandidaat gebruikt de officiële PWA-Core v1.6.0-release. `core-manifest.json` en `pwa-core.lock.json` leggen de versie en checksums vast. CI controleert de pin en volledige service-worker-precache. Nieuwe apps erven deze bestanden.
+28 december 2026 · [Films 0.41.2 en Core v1.12.2](docs/phase-8/core-122.md) vervangt de eerdere kandidaat. IndexedDB behoudt geplande synchronisatie na geweigerde invoer en na een bevestigde appinstelling. De eigen instellingenschermen van Core en opslaan tijdens vensterwissel blijven uitzonderingen. WP8.3 open, geen ingebruikname. Eerdere standen hieronder zijn historisch.
 
-**Belangrijk:** pas generieke kernbestanden niet zelfstandig in deze repository aan als app-specifieke oplossing. Een generieke wijziging hoort thuis in PWA-Core en wordt daarna gecontroleerd via aparte PR's naar ontvangende apps verspreid.
+> **Stand 25 december 2026:** kandidaat v0.41.1 op [Core v1.12.1](https://github.com/Gertjun/PWA-Core/releases/tag/v1.12.1) met de kluis in IndexedDB. Opslag, overzetten, back-up en synchronisatie zijn getest met verzonnen gegevens. De [herbeoordeling](https://github.com/Gertjun/PWA-Core/pull/95#issuecomment-8076272803) samen met Core gaf GO. v0.41.1 herstelt daarna het verdwijnende importvoorbeeld (D22); dat deel is door een andere sessie beoordeeld met [GO in PR #3](https://github.com/Gertjun/Films-Series-Backlog/pull/3). Nog niet in gebruik nemen: dat vraagt apart akkoord van Geert. iPhone, iPad, Safari, Windows, echte passkeys en echt GitHub zijn niet getest. De tekst hieronder over v0.40.0 en Core v1.10.0 is de eerdere stand.
 
-## Wat bevat de template?
+Persoonlijke versleutelde film- en seriebibliotheek. Nederlandse, frameworkloze PWA op officiële Core v1.10.0. Ontwikkelkandidaat v0.40.0 is ongepubliceerd. Nieuwe app-eigen runtimekandidaat v0.40.0: uitsluitend audit-lokaal bewezen volledige lineaire ouderketens, oorspronkelijke DAG-fallback, volledige structurele validatie en bestaande causale checks behouden. Geen hergebruik tussen audits/revisies. Echte Node 22.16.0 gerichte moduleproeven 4/4 (3.072 graafconfiguraties; 110.592 precedes- en 98.304 maxima-vergelijkingen in de exhaustieve matrix). Exacte nieuwe integratieproeven in geïsoleerde bronbundel 4/4 op basis en kandidaat; eerdere afzonderlijke volledige audit-/vaultvalidator-differentiaalcontrole 35/35 gelijk. Geen volledige lokale checkout/Node-suite/Chromium of integrale performanceacceptatie; verplichte exacte kandidaat-CI open. Zie fase-8-dossier.
 
-- Versleutelde lokale kluis (AES-256-GCM; PBKDF2-SHA256 voor wachtwoordafleiding).
-- Synchronisatie tussen apparaten via één versleuteld bestand in een eigen private GitHub-repository.
-- Ontgrendelen met Face ID / Touch ID / Windows Hello / passkey (WebAuthn PRF), met wachtwoord als terugval.
-- Offline werking en gecontroleerde updates via de service worker.
-- Automatisch vergrendelen, privacyscherm, back-up en herstel, dark mode en iPhone-safe-areas.
-- Bescherming bij meerdere tabbladen en verschillende app-versies.
-- Apparaatregistratie, bevestiging van verwijderingen en bescherming tegen terugzetten via oude back-ups.
-- QR- en tekstkoppeling zonder pincode of wachtwoord (PAIR-3); oudere PAIR-2-codes en handmatige koppeling blijven ondersteund.
-- Geen framework, build-stap, CDN-script of externe runtime-library.
+Laatste onafhankelijke Films-meting vóór deze kandidaat: [CI #63](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/48276766894), head f4429fb71461b95ce0fd697022c4dfab976eb023, job 148208456494 success (239/239 Node en beide Chromium-proeven), job 148208457003 failure. 18/21 volledig, 13 gepaarde digests gelijk; normale sync 1/3, grote unlock 1/3, grote sync 0/3 binnen 45 s. Kleine unlock 182,40 → 166,68 ms (−8,62%); eerdere regressie niet gereproduceerd, geen causale verklaring. Geen medianen voor onvoltooide scenario's.
 
-## Structuur
+Historisch bewijs (eerdere kandidaten):
 
-```
-index.html              App-schil en schermen
-manifest.webmanifest    Naam, kleuren en installatie-iconen
-sw.js                   App-eigen service worker en PRECACHE
-css/base.css            Gedeelde basisstijl (PWA-Core)
-css/app.css             App-specifieke stijl
-js/config.js            Appnaam, versie, opslagprefix, datapad en timing
-js/app.js               App-eigen datamodel, merge en schermen
-js/main.js              Opstarten
-js/core/                Lokale kopie van de gedeelde PWA-Core-modules
-icons/                  App-iconen
-tools/setup.mjs         Nieuwe app instellen
-.github/workflows/      Setupworkflow voor Use this template
-docs/                   Projectinstructies en architectuurdocumentatie
-```
+v0.39.0 op `a1dbb03732c3fa1ea6bb9c73d85cf025e8c0d009`, tree `dacb43cb3bf95a2a4f0c653fe6b7bf3cbeb7b4db`: [CI #61](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/47626834815) bevestigt 239/239 Node en beide Chromium-proeven. De schaaljob is rood met 19/21 volledige scenario’s, 13 gelijke gepaarde digests en geen gepaarde regressie boven 10%. Normale mock-sync: 3/3 volledige samples, mediaan 9,85 s operatietijd. Grote unlock: 2/3 en grote mock-sync: 0/3 binnen de bestaande procesgrens van 45 s. WP8.3 blijft technisch en formeel open.
 
-De service worker blijft app-eigendom. De core-allowlist bevat geen volledige `sw.js`; de app beheert zelf zijn versie, scope en precache.
+Hercontrole 9 december: [CI #62](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/48273872294) op docs-head `25d42f866a1df9ba15127292a537ac49eeaa0a76` bevestigt 239/239 Node en beide Chromium-proeven; performance rood, 18/21 volledige scenario’s, 13 gelijke gepaarde digests, 5 kandidaat-only, kleine unlock +39,82% (review open), normale sync 1/3, grote unlock 1/3, grote sync 0/3 binnen 45 s. Runtime v0.39.0 ongewijzigd; geen causale regressieclaim tussen runners. Zie fase-8-dossier.
 
-## Een nieuwe app starten
+WP8.3 staat technisch en formeel open. Fase 8 staat op 75% en het programma op 37/48 werkpakketten en 78,5% gewogen, zowel technisch als formeel. Fase 5 blijft open met gesloten live providerpoort. De overige faseacceptaties staan in de roadmap. Gebruik synthetische gegevens tot releaseacceptatie.
 
-1. Open deze repository en kies **Use this template** → **Create a new repository**.
-2. Kies een duidelijke reponaam, bijvoorbeeld `energieverbruik`.
-3. Wacht tot de workflow **Nieuwe app instellen** klaar is. Deze stelt onder meer de naam, opslagprefix, datapad, app-versie, manifest en titels in en probeert GitHub Pages te activeren.
-4. Controleer de workflow-samenvatting. Als Pages niet automatisch is ingeschakeld: Settings → Pages en configureer de door de repository gebruikte deploymethode.
-5. Vul de projectinstructies uit `docs/CLAUDE-INSTRUCTIES.md` aan en start met `docs/STARTPROMPT.md`.
-6. Controleer vóór ingebruikname de geërfde release-pin met `node tools/pin.mjs verify` en `node tools/precache.mjs --manifest core-manifest.json --service-worker sw.js`.
-7. Test de app online en offline en voer de relevante beveiligings- en herstelcontroles uit voordat echte gegevens worden gebruikt.
+[Ontwerp](docs/phase-0/README.md) · [Roadmap](ROADMAP.md) · [Besluiten](DECISIONS.md) · [Voortgang](docs/phase-0/PROGRESS.md) · [Fase 1](docs/phase-1.md) · [Fase 2](docs/phase-2.md) · [Fase 3](docs/phase-3.md) · [Fase 4](docs/phase-4.md) · [Fase 5](docs/phase-5.md) · [Fase 6](docs/phase-6.md) · [Fase 7](docs/phase-7.md) · [Fase 8](docs/phase-8.md) · [Privacy](docs/phase-2-privacy.md)
+App-id/prefix films-series-backlog, SyncData-pad films-series-backlog/vault.json, scope relatief. Core lokaal vastgepind; geen Core-bestanden wijzigen. Zie AGENTS.md voor tests.
 
-## App-specifieke ontwikkeling
+## Actuele D18-status
 
-Vervang de demo in `js/app.js` en `css/app.css`. De app exporteert `app` met minimaal:
-
-```js
-export const app = {
-  schemaVersion: 1,
-  screens: [],
-  initialData() { return { schema: 1 }; },
-  migrate(data) { return data; },
-  merge(local, remote) { /* behoud gegevens aan beide kanten */ },
-  render(root, ctx) { /* teken het actieve scherm */ },
-};
-```
-
-- Lees gegevens via `ctx.data`; muteer deze niet rechtstreeks.
-- Wijzig gegevens uitsluitend via `await ctx.update(d => { ... })`.
-- Gebruik de contextmethodes voor navigatie, meldingen en instellingen.
-- Behoud onbekende velden, waaronder `__pwaSync`, in `migrate` en `merge`.
-- Gebruik de gedeelde recordhelpers voor record-ID's, timestamps en verwijdermarkeringen.
-- Bouw geen eigen generieke navigatie, instellingen of synchronisatie die al door de schil worden geleverd.
-
-## Configuratie (`js/config.js`)
-
-| Instelling | Betekenis |
-|---|---|
-| `name` | Zichtbare appnaam |
-| `version` | Appversie; staat los van de PWA-Core-versie |
-| `storagePrefix` | Unieke, blijvende lokale opslagnamespace; na ingebruikname niet wijzigen |
-| `defaultDataPath` | Pad van de versleutelde kluis in de private data-repository |
-| `autoLockMinutes` | Automatisch vergrendelen |
-| `syncDelaySeconds` | Wachttijd na laatste wijziging voordat sync start |
-| `minPasswordLength` | Minimale lengte voor nieuwe wachtwoorden |
-| `kdfIterations` | PBKDF2-iteraties |
-
-## Synchronisatie instellen
-
-1. Maak een private GitHub-repository voor de versleutelde data.
-2. Maak een fine-grained personal access token met toegang tot alleen die repository en alleen de benodigde Contents-rechten.
-3. Vul eigenaar, repository, branch, datapad en token in via de app-instellingen.
-4. Test synchronisatie en koppel daarna eventueel een tweede apparaat.
-
-Het token wordt lokaal versleuteld opgeslagen en niet gesynchroniseerd. De nieuwe QR- en tekstkoppelcode bevat wel de token én de datasleutel; deel die uitsluitend met je eigen apparaat. De app accepteert de code drie minuten; een gekopieerde sleutel of token blijft geldig. Deel of commit het token nooit. De ontwikkelworkflow benadert de data-repository, kluisbestanden of tokens niet.
-
-## Beveiligingsmodel
-
-| Onderdeel | Werking |
-|---|---|
-| Gegevens | AES-256-GCM |
-| Wachtwoordafleiding | PBKDF2-SHA256 met de ingestelde iteraties |
-| Passkey | WebAuthn PRF, met lokaal afgeleide sleutel |
-| GitHub-opslag | Alleen het versleutelde kluisbestand |
-| Token | Lokaal versleuteld; nooit in de repository of syncdata |
-| Offline | Lokale bestanden en service-worker-cache |
-| Herstel | Back-up/herstel volgens de app-contracten; wachtwoordherstel is niet mogelijk zonder beschikbare sleutel |
-
-Een passkey is apparaat-/credentialgebonden. Een andere passkey levert niet vanzelf hetzelfde PRF-geheim op. Houd de wachtwoordterugval en back-upinstructies beschikbaar.
-
-## Versies en updates
-
-- Appversie: verhoog `version` in `js/config.js` en `VERSION` in `sw.js` gelijk wanneer runtimecode wijzigt.
-- Nieuwe runtimebestanden: voeg ze toe aan de app-eigen `PRECACHE`.
-- Datamodel: verhoog `schemaVersion` en schrijf een compatibele migratie.
-- Core: wijzig generieke code via PWA-Core; distribueer een gekozen release via een afzonderlijke app-branch en PR.
-- Merge: nooit automatisch en nooit zonder expliciet akkoord van de eigenaar.
-
-Documentatie-only wijzigingen verhogen de appversie niet.
-
-## Lokaal testen
-
-```bash
-python3 -m http.server 8080
-# open http://localhost:8080
-```
-
-Service workers en Web Crypto werken alleen via HTTPS of localhost.
-
-## Documentatie
-
-- `docs/CLAUDE-INSTRUCTIES.md`: projectwerkwijze en technische regels.
-- `docs/STARTPROMPT.md`: startprompt voor een nieuw app-project.
-- `docs/PWA-CORE-ARCHITECTUUR.md`: relatie tussen template en centrale kern.
-- `docs/PWA-CORE-CONTRACTS.md`: technische contracten.
-- `docs/SHARED-CORE.md`: historische inventarisatie en migratieachtergrond.
+D18 geaccepteerd op 9 december 2026 ([besluit](https://github.com/Gertjun/Films-Series-Backlog/pull/1#issuecomment-7557430265)). Nieuwe test-only benchmarkkandidaat met 45/120/300 s workerwatchdogs en afzonderlijke operatiedoelen, dezelfde oorspronkelijke datasets, baseline v0.27.0, drie samples, integriteitschecks en 3072 MiB heap; performancejobbudget 60 min wegens maximaal 53,5 min totale workerwatchdogs. Volledige onafhankelijke kandidaat-CI open. Runtime/cache v0.40.0, Core v1.10.0 ongewijzigd. Laatste runtime-CI 48327735335: functioneel 247/247 + beide Chromium groen, schaal 18/21, 13 gelijke gepaarde digests, kleine unlock +17,60% review-open; historisch 45s-resultaat blijft FAIL. WP8.3, D33, remote multipart en fysieke capaciteit afzonderlijk open. [D18-contract](docs/phase-8/performance-policy.md). Eerdere kandidaatbewijsregels hierboven zijn historisch.

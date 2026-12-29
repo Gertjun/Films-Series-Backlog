@@ -3,7 +3,7 @@
 // BIJ ELKE RELEASE: VERSION ophogen (gelijk aan js/config.js).
 // NIEUW BESTAND?    Toevoegen aan PRECACHE.
 
-const VERSION = '1.6.1';
+const VERSION = '0.46.0';
 
 // De cache-naam bevat het pad van de app, zodat meerdere apps onder
 // <gebruiker>.github.io elkaars cache niet opruimen.
@@ -21,8 +21,54 @@ const PRECACHE = [
   './js/main.js',
   './js/config.js',
   './js/app.js',
-  './js/items.js',
+  './js/data/foundation.js',
+  './js/data/quiet-read.js',
+  './js/data/schema.js',
+  './js/data/validation.js',
+  './js/domain/mutations.js',
+  './js/domain/films.js',
+  './js/domain/series.js',
+  './js/domain/services.js',
+  './js/domain/analytics.js',
+  './js/screens/analysis.js',
+  './js/screens/dashboard.js',
+  './js/screens/cover.js',
+  './js/screens/tiles.js',
+  './js/domain/history-list.js',
+  './js/screens/history.js',
+  './js/provider/tmdb-normalization.js',
+  './js/provider/tmdb-adapter.js',
+  './js/provider/tmdb-session.js',
+  './js/provider/tmdb-image.js',
+  './js/screens/tmdb-settings.js',
+  './js/screens/tmdb-lookup.js',
+  './js/screens/tmdb-credit.js',
+  './js/screens/poster.js',
+  './js/screens/library.js',
+  './js/screens/detail.js',
+  './js/screens/forms.js',
+  './js/data/reconciliation.js',
+  './js/history/causality.js',
+  './js/history/audit-causal-index.js',
+  './js/history/projections.js',
+  './js/history/series-evidence.js',
+  './js/history/service-evidence.js',
+  './js/history/coverage.js',
+  './js/history/duplicate-watches.js',
+  './js/data/vault-validation.js',
+  './js/data/recovery.js',
+  './js/data/portability.js',
+  './js/screens/portability.js',
+  './js/data/csv-portability.js',
+  './js/screens/csv-portability.js',
   './js/core/shell.js',
+  './js/core/indexeddb-app-context.js',
+  './js/core/indexeddb-shell-entry.js',
+  './js/core/indexeddb-shell-host.js',
+  './js/core/indexeddb-update-handoff.js',
+  './js/core/indexeddb-vault-session.js',
+  './js/core/indexeddb-vault-storage.js',
+  './js/core/shell-legacy.js',
   './js/core/vault.js',
   './js/core/crypto.js',
   './js/core/biometric.js',
@@ -47,6 +93,7 @@ const PRECACHE = [
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
   './icons/favicon-32.png',
+  './icons/tmdb.svg',
 ];
 
 self.addEventListener('install', (event) => {

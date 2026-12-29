@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
+import {APP} from '../js/config.js';
 
 const source=await readFile(new URL('../sw.js',import.meta.url),'utf8');
 
 function fixture(){
-  const handlers={}, calls=[], scope='https://synthetic.github.io/template/';
-  const own='shell:/template/:1.6.1', older='shell:/template/:1.6.0';
+  const handlers={}, calls=[], scope='https://synthetic.github.io/films/';
+  const own='shell:/films/:'+APP.version, older='shell:/films/:synthetic-older';
   const sibling='shell:/other/:1.6.0';
   const response={ok:true,clone(){return this}};
   const cached={synthetic:'cached shell'};
@@ -27,11 +28,11 @@ function fixture(){
   return {handlers,calls,request,scope,own,older,sibling,cached,response};
 }
 
-test('WP9.2: Template laat aanvragen buiten app-scope volledig aan netwerk/browser',async()=>{
+test('WP9.2: Films laat aanvragen buiten app-scope volledig aan netwerk/browser',async()=>{
   const f=fixture();
   for(const [url,mode,method] of [
     ['https://synthetic.github.io/other/index.html','navigate','GET'],
-    ['https://synthetic.github.io/template-other/js/app.js','cors','GET'],
+    ['https://synthetic.github.io/films-other/js/app.js','cors','GET'],
     ['https://synthetic.github.io/other/js/app.js','cors','GET'],
     ['https://api.github.com/repos/example','cors','GET'],
     [f.scope+'index.html','navigate','POST']
@@ -39,13 +40,13 @@ test('WP9.2: Template laat aanvragen buiten app-scope volledig aan netwerk/brows
   assert.deepEqual(f.calls,[]);
 });
 
-test('WP9.2: Template behoudt eigen offline shell en cache; activatie verwijdert geen zustercaches',async()=>{
+test('WP9.2: Films behoudt eigen offline shell en cache; activatie verwijdert geen zustercaches',async()=>{
   const f=fixture();
   assert.equal(await f.request(f.scope+'index.html'),f.cached);
   assert.deepEqual(f.calls,[['match','./index.html',f.own]]);
   f.calls.length=0;
-  assert.equal(await f.request(f.scope+'js/items.js','cors'),f.response);
-  assert.deepEqual(f.calls,[['match',f.scope+'js/items.js',f.own],['fetch',f.scope+'js/items.js'],['open',f.own],['put',f.scope+'js/items.js']]);
+  assert.equal(await f.request(f.scope+'js/data/foundation.js','cors'),f.response);
+  assert.deepEqual(f.calls,[['match',f.scope+'js/data/foundation.js',f.own],['fetch',f.scope+'js/data/foundation.js'],['open',f.own],['put',f.scope+'js/data/foundation.js']]);
   f.calls.length=0;
   let activation;
   f.handlers.activate({waitUntil(value){activation=value}});

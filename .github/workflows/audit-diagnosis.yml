@@ -1,0 +1,35 @@
+name: WP8.3 audit diagnosis
+on:
+  pull_request:
+    paths:
+      - 'tests/audit-diagnosis.mjs'
+      - '.github/workflows/audit-diagnosis.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare exact revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" 68fb2d9e5a5a83b1d5f4ab8625cd129caf0ab429
+          git worktree add --detach "$RUNNER_TEMP/previous" 63f2986635116a2202fff919de928bd183677d82
+          git worktree add --detach "$RUNNER_TEMP/current" 5d804391f7a737df4e502690a0c115492c6d6615
+          for size in small normal large; do
+            order="base previous current"
+            if [ "$size" = normal ]; then order="current previous base"; fi
+            for version in $order; do
+              timeout 45s node --experimental-default-type=module --max-old-space-size=3072 tests/audit-diagnosis.mjs "$RUNNER_TEMP/$version" "$size" | tee "$RUNNER_TEMP/$size-$version.json"
+            done
+            node -e 'const fs=require("fs"),a=process.argv.slice(1).map(p=>JSON.parse(fs.readFileSync(p))); for(const x of a) require("assert").deepStrictEqual([x.digest,x.negative],[a[0].digest,a[0].negative]);' "$RUNNER_TEMP/$size-base.json" "$RUNNER_TEMP/$size-previous.json" "$RUNNER_TEMP/$size-current.json"
+          done
