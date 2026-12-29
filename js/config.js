@@ -14,7 +14,7 @@ export const APP = {
   validatePayload: validateVaultPayload,
   reconcilePayload,
   restoreMode: 'merge',
-  coreVersion: '1.12.2',
+  coreVersion: '1.13.0',
 
   // UNIEK PER APP. Alle GitHub Pages-sites onder <gebruiker>.github.io
   // delen dezelfde origin en dus dezelfde localStorage. Zonder unieke
