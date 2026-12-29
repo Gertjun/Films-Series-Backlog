@@ -3,7 +3,7 @@ import {card,emptyState} from '../core/ui.js';
 import {STATUS_LABELS,executeFilmAction,matchingFilms,normalizeTitle,releaseYear,listMedia,mediaFacets,isFinished} from '../domain/films.js';
 import {executeServiceAction,serviceOptions,serviceLabel} from '../domain/services.js';
 import {action,button,collectionOptions,field,form,options,priorityOptions,ratingOptions,select} from './forms.js';
-import {renderDetail} from './detail.js';
+import {renderDetail,captureDrafts} from './detail.js';
 import {tile,tick,upNext,filmSub,iconButton} from './tiles.js';
 import {executeSeriesAction,matchingSeries,seriesProjectionIndex} from '../domain/series.js';
 const PAGE_SIZE=40;
@@ -74,6 +74,7 @@ const PLUS=['M12 5v14','M5 12h14'],SEARCH=['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14
 export function renderLibrary(root,ctx,type){
  // State exists only in the currently rendered screen, never in localStorage.
  const here=root.querySelector('[data-library]')?.dataset.library===type,state=readState(captureLibraryState(root)),old=state[type]??{},k=KINDS[type];
+ let drafts=here?captureDrafts(root):[];
  // Coming from another screen shows the covers again, unless a title was asked for.
  const selected=here||old.focusDetail?old.selected:null;
  const data=ctx.data,titles=data.mediaTitles.filter(t=>t.type===type),initial={...NO_FILTER,...old.filter};
@@ -117,8 +118,8 @@ export function renderLibrary(root,ctx,type){
  function open(id,moveFocus=true){
   const t=ctx.data.mediaTitles.find(x=>x.id===id);if(!t){detail.replaceChildren();return;}
   const close=()=>{detail.replaceChildren();([...list.querySelectorAll('.film-row')].find(el=>el.dataset[k.idKey]===id)??filterButton).focus();};
-  // Lines that were open stay open when a save draws the page again.
-  detail.replaceChildren(renderDetail(root,ctx,t,close,here&&id===old.selected?{rows:old.rows,moreOpen:old.moreOpen}:{}));
+  // Open lines and unsaved text stay when a save draws the page again.
+  detail.replaceChildren(renderDetail(root,ctx,t,close,here&&id===old.selected?{rows:old.rows,moreOpen:old.moreOpen,drafts}:{}));drafts=[];
   const heading=detail.querySelector('h2');heading.tabIndex=-1;
   if(moveFocus)heading.focus();
  }

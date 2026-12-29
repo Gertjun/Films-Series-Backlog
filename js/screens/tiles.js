@@ -37,6 +37,8 @@ export function upNext(index,t){
 // a double tap must not count again: every press within REST_MS of the previous
 // one is ignored, and starts the rest anew. A held key never counts twice.
 let saving=false,restUntil=0;
+// Taps on other episodes of a season while one is being saved; they follow in turn.
+let waiting=[];
 function rest(root){
  const running=performance.now()<restUntil;restUntil=performance.now()+REST_MS;root.dataset.ticksRest='';
  if(running)return;
@@ -51,14 +53,19 @@ const noRepeat=event=>{if(event.repeat&&(event.key==='Enter'||event.key===' '))e
  */
 export function once(root,ctx,attributes,content,save,{moves=true,focus=()=>root.querySelector('.detail-main')?.focus({preventScroll:true})}={}){
  const el=h('button',{type:'button',...attributes,onKeydown:noRepeat,onClick:async event=>{
-  if(saving)return;
+  if(saving){
+   if(!moves&&event.detail!==0&&!waiting.includes(el.dataset.episode)){el.dataset.busy='';waiting.push(el.dataset.episode);}
+   return;
+  }
   if((moves||event.detail===0)&&performance.now()<restUntil){rest(root);return;}
   saving=true;el.dataset.busy='';
   try{
    const {text,undo}=await save();focus();
    offerUndo(root,text,async()=>{await undo();focus();},ctx);
-  }catch(error){delete el.dataset.busy;ctx.toast(error.message,'error');}
+  }catch(error){waiting=[];delete el.dataset.busy;ctx.toast(error.message,'error');}
   finally{saving=false;rest(root);}
+  // Saving drew new buttons. An episode that was seen in the meantime has none.
+  while(waiting.length&&!saving){const id=waiting.shift();root.querySelector('.season .tick[data-episode="'+id+'"]')?.dispatchEvent(new MouseEvent('click',{detail:1}));}
  }},content);
  return el;
 }

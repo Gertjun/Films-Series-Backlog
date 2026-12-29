@@ -21,10 +21,10 @@ Uitvoering van D23, stap 1. De beelden zijn schermafdrukken van de app op 390 ×
 |---|---|---|
 | ![Film](screens/0450-film.png) | ![Serie](screens/0450-serie.png) | ![Seizoen](screens/0450-seizoen.png) |
 
-- **Eerst zichtbaar:** omslag (2:3), titel, feiten en wat je nu kunt doen. Alle formulieren zijn dicht. Een regel toont de huidige waarde en opent op zijn plek. Open regels blijven open na opslaan, alleen voor deze titel.
+- **Eerst zichtbaar:** omslag (2:3), titel, feiten en wat je nu kunt doen. Alle formulieren zijn dicht. Een regel toont de huidige waarde en opent op zijn plek. Open regels en getypte tekst die nog niet is opgeslagen, blijven staan als iets anders op de pagina wordt opgeslagen, alleen voor deze titel. Is hetzelfde veld intussen gewijzigd, dan staat dat erbij.
 - **Meer:** zeldzame acties staan achter de knop met drie puntjes, waaronder kijken op een andere datum, afleveringen beheren en kijkrondes.
 - **Film gezien:** gebruikt `logMovieWatch` met vandaag en de speelduur als schatting. Ongedaan maken is één actie, `undoMovieWatch`. De afgeronde kijkronde blijft dan bestaan met een ingetrokken kijkmoment; opnieuw afvinken begint een volgende ronde.
-- **Seizoenen:** afleveringen blijven na een tik op hun plek, dus twee verschillende afleveringen snel na elkaar tellen beide. Een seizoen in één keer vraagt bevestiging, neemt alleen verschenen afleveringen en die zonder bekende verschijningsdatum, en laat de kijkdatum onbekend.
+- **Seizoenen:** afleveringen blijven na een tik op hun plek, dus twee verschillende afleveringen snel na elkaar tellen beide; een tik tijdens het opslaan volgt daarna vanzelf. Een seizoen in één keer vraagt bevestiging, neemt alleen verschenen afleveringen en die zonder bekende verschijningsdatum, en laat de kijkdatum onbekend.
 - **Conflict:** de melding staat boven de knoppen. Tot het is opgelost, is er niets af te vinken of te wijzigen.
 
 ## Nog niet in deze stap

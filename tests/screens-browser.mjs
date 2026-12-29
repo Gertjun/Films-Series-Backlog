@@ -114,6 +114,43 @@ const probes={
   assert.deepEqual((await watches(page)).filter(w=>!w[4]).map(w=>[w[1],w[3]]).sort(),[['day','estimate'],['unknown','estimate'],['unknown','estimate']]);
   assert.equal(await season.locator('.episode .tick').count(),0);assert.match(await page.locator('#series-progress').textContent(),/3 van 3/);await close();
  },
+ async 'getypte tekst blijft staan na ster, Gezien, een ander formulier en afvinken'(){
+  const {page,close}=await open();const {series}=await seed(page);await go(page,'library');await page.locator('.film-row').filter({hasText:'Zoutgrens'}).click();
+  const note=page.locator('#film-edit [name=notes]'),stored=()=>page.evaluate(()=>globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens').notes);
+  await page.locator('[data-row=notes] > summary').click();await note.fill('Half getypt');
+  await page.getByRole('button',{name:'Favoriet'}).click();await page.locator('.detail-star[aria-pressed=true]').waitFor();
+  assert.equal(await note.inputValue(),'Half getypt');assert.ok(await note.isVisible());assert.ok(await page.locator('#film-edit [name=favorite]').isChecked());
+  await page.locator('.detail-main').click();await settled(page,1,0);assert.equal(await note.inputValue(),'Half getypt');
+  await page.locator('[data-row=rating] > summary').click();await page.locator('#film-rating [name=score]').selectOption('6');await page.locator('#film-rating [type=submit]').click();
+  await page.locator('[data-row=rating] .detail-value').filter({hasText:'6'}).waitFor();assert.equal(await note.inputValue(),'Half getypt');assert.equal(await stored(),'');
+  // A change of the same field from elsewhere stays visible as such.
+  await page.evaluate(async()=>{const {executeFilmAction}=await import('./js/domain/films.js'),t=globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens');await executeFilmAction(globalThis.appContext,{type:'editMovie',titleId:t.id,title:t.title,notes:'Van elders',favorite:t.favorite});});
+  await page.locator('#film-edit').getByText('Dit veld is intussen gewijzigd').waitFor();assert.equal(await note.inputValue(),'Half getypt');
+  await page.locator('#film-edit [type=submit]').click();await page.locator('[data-row=notes] .detail-value').filter({hasText:'Ingevuld'}).waitFor();
+  await page.waitForFunction(()=>{try{return globalThis.appContext.data.mediaTitles.find(t=>t.title==='Zoutgrens').notes==='Half getypt';}catch{return false;}});
+  assert.equal(await page.locator('#film-edit').getByText('Dit veld is intussen gewijzigd').count(),0);
+  // Another title starts clean.
+  await note.fill('Niet voor een ander');await closeDetail(page);await page.locator('.film-row').filter({hasText:'Ruis'}).click();assert.equal(await note.inputValue(),'');
+  await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();await openDetail(page);
+  const add=page.locator('[id^=series-episode-add-]');await add.locator('[name=number]').fill('4');await add.locator('[name=label]').fill('Slot');
+  await page.locator('.detail-next .tick').click();await settled(page,2,0);assert.equal(await add.locator('[name=label]').inputValue(),'Slot');
+  // A form that was saved is empty again.
+  await add.locator('[type=submit]').click();await page.locator('.season summary').filter({hasText:'1 van 4'}).waitFor();assert.equal(await add.locator('[name=label]').inputValue(),'');
+  await close();
+ },
+ async 'pagina van een serie: tikken tijdens het opslaan en ruimte onder de balk'(){
+  const {page,close}=await open();const {series}=await seed(page);await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();await page.locator('.season summary').click();
+  // Three taps in one go: the second and third fall within the first save.
+  await page.evaluate(()=>{for(const el of [...document.querySelectorAll('.season .tick')])for(let i=0;i<2;i++)el.dispatchEvent(new MouseEvent('click',{detail:1,bubbles:true}));});
+  await settled(page,3,0);await page.waitForTimeout(200);assert.equal((await watches(page)).length,3);assert.equal(await page.locator('.season .tick').count(),0);
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,3,1);await rested(page);
+  await page.evaluate(()=>{const el=document.querySelector('.season .tick');el.click();});await settled(page,4,1);await rested(page);
+  await page.getByRole('button',{name:'Ongedaan maken'}).click();await settled(page,4,2);await rested(page);
+  // The bar never hides the end of the page.
+  await page.locator('.detail-next .tick').click();await page.locator('.undo-bar').waitFor();await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  const gap=await page.evaluate(()=>document.querySelector('.undo-bar').getBoundingClientRect().top-document.querySelector('.film-detail').getBoundingClientRect().bottom);assert.ok(gap>=0,'gap '+gap);
+  await close();
+ },
  async 'toets: herhalen telt nooit mee, ook niet na ongedaan maken'(){
   const {page,close}=await open();const {series}=await seed(page);await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();
   const hold=async()=>{await page.keyboard.down('Enter');await page.waitForTimeout(1100);for(let i=0;i<12;i++){await page.keyboard.down('Enter');await page.waitForTimeout(30);}await page.keyboard.up('Enter');};

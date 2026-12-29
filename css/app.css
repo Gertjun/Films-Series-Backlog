@@ -110,6 +110,8 @@
 @media (min-width:1000px){.library:has(> #film-detail:not(:empty)) {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}}
 .undo-bar {position:fixed;z-index:15;left:50%;bottom:calc(16px + var(--tabbar,0px) + var(--safe-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:8px 8px 8px 16px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 6px 24px rgb(0 0 0 / .35);font-size:.9rem;overflow-wrap:anywhere;}
 .undo-bar .btn {flex:none;}
+/* Room to scroll the last button out from under the bar. */
+#app-root:has(> .undo-bar) {padding-bottom:88px;}
 .film-detail {margin-top:12px;overflow-wrap:anywhere;}
 .film-detail form {border-top:1px solid var(--border);padding-top:12px;}
 .film-detail textarea {width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;resize:vertical;}

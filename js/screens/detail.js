@@ -25,7 +25,7 @@ const KIND={
   text:{edit:'Serie opslaan',metadata:'Seriegegevens opslaan',status:'Seriestatus opslaan',rating:'Seriebeoordeling opslaan',addTo:'Serie aan collectie toevoegen',newIn:'Collectie maken en serie toevoegen',takeOut:'Serie uit collectie verwijderen',void:'Kijkmoment intrekken'}}
 };
 
-export function renderDetail(root,ctx,t,close,{rows:opened=[],moreOpen=false}={}){
+export function renderDetail(root,ctx,t,close,{rows:opened=[],moreOpen=false,drafts=[]}={}){
  const k=KIND[t.type],d=ctx.data,isSeries=t.type==='series',removed=t.removedAt!==null;
  const conflicts=d.historyConflicts.filter(c=>c.aggregateId===t.id&&c.state==='open'),editable=!removed&&!conflicts.length;
  const watches=d.watchRecords.filter(w=>w.titleId===t.id).sort((a,b)=>b.createdAt-a.createdAt),valid=watches.filter(w=>!w.voided).length;
@@ -55,7 +55,29 @@ export function renderDetail(root,ctx,t,close,{rows:opened=[],moreOpen=false}={}
   t.description?h('p',{class:'detail-description'},t.description):null,
   isSeries?null:h('div',{class:'detail-rows'},rows.status,rows.rating,rows.notes,rows.watches),more);
  for(const el of page.querySelectorAll('[data-row]'))el.open=opened.includes(el.dataset.row);
+ for(const el of controls(page))drawn.set(el,valueOf(el));
+ restoreDrafts(page,drafts);
  return page;
+}
+
+// Every save draws the page again. What the user typed in another form and did
+// not save yet is carried over, in memory only and for the same title.
+const drawn=new WeakMap();
+const controls=page=>page.querySelectorAll('form[id] :is(input,select,textarea)[name]');
+const valueOf=el=>el.type==='checkbox'?el.checked:el.value;
+export function captureDrafts(root){
+ return [...controls(root.querySelector('.film-detail')??document.createElement('div'))].filter(el=>drawn.has(el)&&valueOf(el)!==drawn.get(el)&&!el.form.querySelector('[type=submit]').disabled)
+  .map(el=>({form:el.form.id,name:el.name,value:valueOf(el),from:drawn.get(el)}));
+}
+function restoreDrafts(page,drafts){
+ for(const draft of drafts){
+  const el=[...controls(page)].find(x=>x.form.id===draft.form&&x.name===draft.name);
+  if(!el)continue;
+  // Another device may have changed the same field in the meantime: say so.
+  if(valueOf(el)!==draft.from&&valueOf(el)!==draft.value)el.closest('.field,.check').after(hint('Dit veld is intussen gewijzigd. Opslaan vervangt de nieuwe waarde door die van jou.'));
+  if(el.type==='checkbox')el.checked=draft.value;else el.value=draft.value;
+  for(let box=el.closest('details');box;box=box.parentElement.closest('details'))box.open=true;
+ }
 }
 
 function editForm({t,k,ctx},run){
