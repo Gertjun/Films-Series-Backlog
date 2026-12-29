@@ -62,6 +62,13 @@ export const go=(page,screen)=>page.locator('.app-nav-btn[data-screen='+screen+'
 export async function openPanel(page,id){const button=page.locator('[data-toggle='+id+']');if(await button.count()&&!await page.locator('#'+id).isVisible())await button.click();}
 // On a narrow screen an open title takes the place of the list.
 export async function closeDetail(page){const back=page.getByRole('button',{name:'Detail sluiten',exact:true});if(await back.isVisible())await back.click();}
+// Opens every line of the page of one title, also those behind "Meer".
+export async function openDetail(page){
+ await page.locator('#film-detail .film-detail').waitFor();
+ const more=page.locator('[data-toggle=detail-more]');if(!await more.count())return;
+ if(!await page.locator('#detail-more').isVisible())await more.click();
+ await page.locator('#film-detail').evaluate(e=>{for(const row of e.querySelectorAll('[data-row]'))row.open=true;});
+}
 export async function openTools(page){const tools=page.locator('#data-tools');if(await tools.count()&&!await tools.evaluate(e=>e.open))await tools.locator('> summary').click();}
 export async function lock(page){await page.locator('#btn-lock').click();await page.getByText('Kluis vergrendeld.',{exact:true}).waitFor();}
 export const status=page=>page.locator('[data-action=inspect]').first().click();

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { legacyStorageConfig } from './legacy-storage-config.mjs';
-import { addedTo,openPanel,openTools } from './browser-fixture.mjs';
+import { addedTo,openDetail,openPanel,openTools } from './browser-fixture.mjs';
 // Geschiedenis and Cijfers are the two parts of the Terugblik screen.
 async function lookBack(page,part){await page.locator('.app-nav-btn[data-screen=history]').click();await page.locator('[data-lookback='+part+']').click();}
 // The list opens on the unseen titles; the status filter shows all of them.
@@ -154,7 +154,7 @@ try {
   await page.locator('#film-add [type=submit]').click();
   try{
    await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film'),{},{timeout:5000});
-   await page.locator('#film-list .film-row').filter({hasText:'Offline film'}).click();
+   await page.locator('#film-list .film-row').filter({hasText:'Offline film'}).click();await openDetail(page);
   }catch(error){
    console.log('Film add diagnostics:',await page.evaluate(async()=>{const v=await import('./js/core/vault.js');return {titles:v.getData().mediaTitles.map(t=>t.title),pending:v.getStorageStatus().pending,toast:document.querySelector('#toast').textContent,formError:document.querySelector('#film-add [role=alert]')?.textContent,list:document.querySelector('#film-list')?.textContent,filter:Object.fromEntries(new FormData(document.querySelector('#film-filters')))};}));
    throw error;
@@ -164,7 +164,6 @@ try {
   await page.locator('#film-edit [name=favorite]').check();
   await page.locator('#film-edit [type=submit]').click();
   await page.getByRole('heading',{name:'Offline film gewijzigd',exact:true}).waitFor();
-  await page.getByText('Filmgegevens wijzigen',{exact:true}).click();
   await page.locator('#film-metadata [name=originalTitle]').fill('Original offline fixture');
   await page.locator('#film-metadata [name=alternativeTitles]').fill('Alternate offline fixture');
   await page.locator('#film-metadata [name=genres]').fill('Drama; Mysterie');
@@ -232,7 +231,7 @@ try {
   assert.equal(await page.locator('#film-filters [name=query]').inputValue(),'Alternate offline');
   assert.equal(await page.locator('#film-filters [name=genre]').inputValue(),'genre:drama');
   assert.equal(await page.locator('#film-list .film-row').count(),1);
-  await page.locator('#film-list .film-row').click();
+  await page.locator('#film-list .film-row').click();await openDetail(page);
   await page.getByRole('button',{name:'Film verwijderen',exact:true}).click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().mediaTitles.some(t=>t.title==='Offline film gewijzigd'&&t.removedAt!==null));
   await page.locator('#film-filters [name=removed]').check();
@@ -242,7 +241,7 @@ try {
   await openScreen(page,'series','series');
   await page.locator('#series-add [name=title]').fill('Offline serie');
   await page.locator('#series-add [type=submit]').click();
-  await page.locator('#series-list [data-series-id]').filter({hasText:'Offline serie'}).click();
+  await page.locator('#series-list [data-series-id]').filter({hasText:'Offline serie'}).click();await openDetail(page);
   await page.locator('#series-season-add [name=number]').fill('1');
   await page.locator('#series-season-add [type=submit]').click();
   const seasonForm=page.locator('[id^=series-episode-add-]');
@@ -255,7 +254,7 @@ try {
   await seasonForm.locator('[name=releaseDay]').fill('2020-02-01');
   await seasonForm.locator('[type=submit]').click();
   await page.waitForFunction(async()=> (await import('./js/core/vault.js')).getData().episodes.length===2);
-  const bulk=page.locator('#series-bulk-watch');
+  const bulk=page.locator('#series-bulk-watch');await openDetail(page);
   await bulk.locator('[name=serviceId]').selectOption(serviceId);
   for(const el of await bulk.locator('input[name^=episode-]').all())await el.check();
   await bulk.locator('[name=useRuntime]').check();
@@ -328,13 +327,13 @@ try {
   await openPanel(page,'film-filter-panel');
   await page.locator('#film-filters [name=service]').selectOption(serviceId);
   assert.equal(await page.locator('#film-list .film-row').count(),1);
-  await page.locator('#film-list .film-row').click();
+  await page.locator('#film-list .film-row').click();await openDetail(page);
   assert.equal(await page.locator('#film-watch [name=serviceId] option[value="'+serviceId+'"]').count(),0);
   assert.ok(await page.locator('[data-watch-id]').filter({hasText:'Synthetische kijkdienst (NL) · gearchiveerd'}).count());
   await openScreen(page,'series','series');
   await page.locator('#series-filters [name=service]').selectOption(serviceId);
   assert.equal(await page.locator('#series-list [data-series-id]').count(),1);
-  await openScreen(page,'library','film');await page.locator('#film-list .film-row').click();
+  await openScreen(page,'library','film');await page.locator('#film-list .film-row').click();await openDetail(page);
   const knownWatch=afterArchive.watches.find(w=>w.episodeId===null&&w.serviceId===serviceId);
   const watchRow=page.locator('[data-watch-id="'+knownWatch.id+'"]');
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
@@ -344,7 +343,7 @@ try {
   await page.waitForFunction(async id=> (await import('./js/core/vault.js')).getData().watchRecords.find(w=>w.id===id).serviceId===null,knownWatch.id);
   const correctedService=await page.evaluate(async id=>{const d=(await import('./js/core/vault.js')).getData();return d.events.filter(e=>e.entityId===id).sort((a,b)=>a.createdAt-b.createdAt);},knownWatch.id);
   assert.equal(correctedService[0].payload.serviceId,serviceId);assert.equal(correctedService.at(-1).payload.serviceId,null);
-  await page.locator('#film-filters [name=service]').selectOption('all');await allTitles(page,'film');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();
+  await page.locator('#film-filters [name=service]').selectOption('all');await allTitles(page,'film');await page.locator('#film-list [data-film-id="'+knownWatch.titleId+'"]').click();await openDetail(page);
   await watchRow.getByText('Kijkmoment corrigeren',{exact:true}).click();
   await watchRow.locator('[name=serviceId]').selectOption(serviceId);
   await watchRow.getByRole('button',{name:'Correctie opslaan'}).click();

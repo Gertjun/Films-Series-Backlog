@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.45.0 – ontwikkelkandidaat (niet gepubliceerd)
+
+- De pagina van een film of serie begint met een staande omslag, de titel en één duidelijke knop. Status, cijfer, notitie en kijkmomenten staan ingeklapt op één regel met hun huidige waarde. Prioriteit, collecties, gegevens, TMDB en verwijderen staan achter de knop met drie puntjes.
+- Nieuw: Gezien op een film legt vandaag als kijkdag vast, met de bekende speelduur als schatting. Ongedaan maken herstelt kijkmoment en status samen.
+- Series: de volgende aflevering staat bovenaan. Seizoenen zijn ingeklapt, met het aantal geziene afleveringen en een voortgangsring. Per aflevering afvinken kan direct; de rest van een seizoen in één keer kan ook en krijgt een onbekende kijkdatum.
+- Een regel die open staat, blijft open na het opslaan. Getypte tekst in een ander formulier blijft ook staan.
+- Hersteld: een vastgehouden toets vinkt geen tweede aflevering af, ook niet na lang vasthouden. Tweemaal Enter op Ongedaan maken legt niet meteen opnieuw iets vast.
+- Geen wijziging van datamodel, Core of verbindingsregels.
+
 ## 0.44.0 – ontwikkelkandidaat (niet gepubliceerd)
 
 - Nieuw: echte koppeling met TMDB, met een eigen API-leestoken. De app bewaart het token pas nadat TMDB het heeft geaccepteerd, versleuteld en alleen op dit apparaat.
