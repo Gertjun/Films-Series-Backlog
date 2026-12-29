@@ -132,7 +132,7 @@ const probes={
   // Another title starts clean.
   await note.fill('Niet voor een ander');await closeDetail(page);await page.locator('.film-row').filter({hasText:'Ruis'}).click();assert.equal(await note.inputValue(),'');
   await go(page,'series');await page.locator('[data-series-id="'+series+'"]').click();await openDetail(page);
-  const add=page.locator('[id^=series-episode-add-]');await add.locator('[name=number]').fill('4');await add.locator('[name=label]').fill('Slot');
+  const add=page.locator('[id^=series-episode-add-]');await rested(page);await add.locator('[name=number]').fill('4');await add.locator('[name=label]').fill('Slot');
   await page.locator('.detail-next .tick').click();await settled(page,2,0);assert.equal(await add.locator('[name=label]').inputValue(),'Slot');
   // A form that was saved is empty again.
   await add.locator('[type=submit]').click();await page.locator('.season summary').filter({hasText:'1 van 4'}).waitFor();assert.equal(await add.locator('[name=label]').inputValue(),'');
