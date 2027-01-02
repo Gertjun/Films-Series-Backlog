@@ -1,5 +1,24 @@
 # Films & Series Backlog
 
+## Actuele stand
+
+2 januari 2027 · gepeild op GitHub. Dit blok gaat vóór de oudere standen hieronder.
+
+| Onderdeel | Stand |
+| --- | --- |
+| Ontwikkelversie | 0.46.0 op `feature/phase-0-design`, commit `6262bdff9580c2aa5b48349080587aadf4902ebe` ([PR #14](https://github.com/Gertjun/Films-Series-Backlog/pull/14)) |
+| Core | [v1.13.0](docs/phase-8/core-1130.md), tevens de laatste officiële release |
+| Sinds 29 december | geen nieuwe commits, PR's, issues of reacties in deze repository |
+| Tests | [CI op deze commit](https://github.com/Gertjun/Films-Series-Backlog/actions/runs/52494499642) groen: 270 van 270 Node-tests, de browserproeven en de D18-meting (21 van 21 doelen gehaald) |
+| WP8.3 | open: zeven scenario's vragen nog beoordeling, omdat de oude vergelijkingsversie daar de tijdslimiet niet haalt. [Issue #6](https://github.com/Gertjun/Films-Series-Backlog/issues/6) is ook open |
+| Echte apparaten | geen uitslagen uit de [testlijst](docs/phase-8/device-test-checklist.md), die nog voor 0.41.2 is geschreven. Wel zag Geert met 0.44.0 [echte TMDB-afbeeldingen](https://github.com/Gertjun/Films-Series-Backlog/pull/11#issuecomment-8180339225) |
+| Gebruik | 0.46.0 staat op de [testsite](https://gertjun.github.io/Films-Series-Backlog-Test/kandidaat/). `main` is nog de eerste commit; ingebruikname is niet goedgekeurd |
+| Prioriteit | laagste van alle apps, volgens [Core-besluit D49](https://github.com/Gertjun/PWA-Core/blob/85fe81178b4fb6e3f618563a5a1cb1eb17ba21d0/DECISIONS.md) van 29 december. Dat staat op een branch en nog niet op `main` van PWA-Core |
+
+Vóór ingebruikname vraagt D49 voor Films geslaagde proeven op iPhone, iPad en Windows: back-up en herstel, offline herstart en synchronisatie met een aparte testomgeving. Samenvoegen en ingebruikname vragen elk een apart akkoord van Geert.
+
+## Eerdere standen
+
 29 december 2026 · Kandidaat 0.46.0 vernieuwt [Terugblik](docs/phase-8/screens.md#terugblik-0460): het jaar in één oogopslag, daaronder de maanden met omslagen. Niet gepubliceerd.
 
 29 december 2026 · [Films 0.45.1 en Core v1.13.0](docs/phase-8/core-1130.md): minder herhaalde controles bij het synchroniseren en de wachtwoordreparatie uit v1.12.3. WP8.3 blijft open. Niet gepubliceerd; samenvoegen en ingebruikname vragen elk een akkoord.
